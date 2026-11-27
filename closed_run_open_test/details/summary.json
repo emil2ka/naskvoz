@@ -1,0 +1,51 @@
+{
+ "assistant": {
+  "questions": 18,
+  "types": {
+   "hardware": 3,
+   "rule": 3,
+   "compute": 3,
+   "price": 3,
+   "sheet": 3,
+   "unknown": 3
+  }
+ },
+ "dialogs": {
+  "dialogs": 8,
+  "errors_found": 3
+ },
+ "crm": {
+  "applications": 700,
+  "picked": 25,
+  "probability_min": 0.828,
+  "probability_max": 0.884,
+  "weights": {
+   "свободный член": -0.514,
+   "прошлых заявок": 1.786,
+   "жалоба": -1.073,
+   "дней с последнего контакта": -0.487,
+   "менеджер M4": -0.618,
+   "тип клиента: магазин": -0.351,
+   "тип клиента: мебельная фабрика": 0.096,
+   "тип клиента: стройкомпания": -0.451,
+   "тип клиента: частный": -0.767,
+   "скидка": 0.4
+  }
+ },
+ "cutting": {
+  "parts": 298,
+  "from_remnants": 202,
+  "share": 0.5913974144763562,
+  "bound_cut_share": 0.5934053657573278,
+  "bound_share": 0.5996208370615498,
+  "money": 1020407.4500000004,
+  "seconds": 28.894523859024048
+ },
+ "sale_cards": {
+  "cards": 5,
+  "buyers_file": true,
+  "total_price": 33300
+ },
+ "seconds": 29.0,
+ "errors": []
+}

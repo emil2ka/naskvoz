@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Насквозь</title>
+<link rel="stylesheet" href="styles.css">
+<script type="importmap">{"imports":{"three":"./vendor/three/three.module.js"}}</script>
+</head>
+<body>
+<div id="stage">
+  <canvas id="gl" aria-label="Цех: пять стеллажей с остатками стекла и стол резки"></canvas>
+
+  <div class="callout" id="callout" hidden>
+    <b id="callout-place"></b>
+    <span id="callout-glass"></span>
+  </div>
+  <div class="part-tag" id="part-tag" hidden></div>
+
+  <header class="bar glass" data-glass="bar">
+    <div class="word">Насквозь</div>
+    <form class="ask" id="ask" autocomplete="off" data-glass="ghost">
+      <label class="sr" for="q">Что просит клиент</label>
+      <input id="q" type="text" value="серое 8 мм, 500×500" placeholder="Что просит клиент: материал и размер">
+      <button type="submit" class="go" aria-label="Найти" data-glass="solid" data-tint="ink">
+        <svg aria-hidden="true" width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M3 10h13M11 4.5l5.5 5.5-5.5 5.5"/></svg>
+      </button>
+    </form>
+    <nav class="tabs" id="tabs" aria-label="Разделы">
+      <span class="tab-lens" id="tab-lens" data-glass="accent" data-tint="lime" aria-hidden="true"></span>
+      <button type="button" class="tab on" data-view="request" aria-current="page">Запрос</button>
+      <button type="button" class="tab" data-view="stock">Склад</button>
+      <button type="button" class="tab" data-view="cutting">Раскрой</button>
+      <button type="button" class="tab" data-view="clients">Клиенты</button>
+      <button type="button" class="tab" data-view="managers">Менеджеры</button>
+      <button type="button" class="tab" data-view="run">Прогон</button>
+      <a class="tab" href="vitrina.html" target="_blank" rel="noopener">Витрина</a>
+    </nav>
+  </header>
+
+  <div class="chip glass" id="shelf" data-glass="pane">На полках <b id="shelf-money">—</b></div>
+
+  <aside class="panel glass" id="panel" data-glass="pane" aria-live="polite">
+    <section class="block">
+      <h2 class="eyebrow">Деньги</h2>
+      <div class="price-card" data-glass="accent" data-tint="lime">
+        <div class="price" id="price">—</div>
+        <div class="price-cap">цена для клиента</div>
+      </div>
+      <p class="note" id="saving"></p>
+    </section>
+    <section class="block">
+      <h2 class="eyebrow">Клиент</h2>
+      <p class="bubble" id="reply" data-glass="ghost" data-alpha="0.62"></p>
+      <button type="button" class="btn lime" id="copy" data-glass="accent" data-tint="lime">Скопировать ответ</button>
+    </section>
+    <section class="block">
+      <button type="button" class="remind" id="remind-toggle" aria-expanded="false" aria-controls="remind-list">
+        <span id="remind-title">Напомнить клиентам</span>
+        <span class="avatars" id="avatars" aria-hidden="true"></span>
+        <svg aria-hidden="true" width="18" height="18" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M7 4l6 6-6 6"/></svg>
+      </button>
+      <ul class="remind-list" id="remind-list" hidden></ul>
+    </section>
+  </aside>
+
+  <section class="sheet glass" id="sheet" data-glass="sheet" hidden aria-live="polite"></section>
+
+  <div class="toast glass" id="toast" data-glass="pane" role="status" hidden></div>
+  <div class="loader" id="loader">Открываю цех…</div>
+</div>
+<script type="module" src="app.js"></script>
+</body>
+</html>

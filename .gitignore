@@ -1,0 +1,11 @@
+__pycache__/
+*.pyc
+.DS_Store
+.claude/
+# рабочие данные и результаты воскресного прогона создаются программой
+work/
+closed_run/
+# черновые рендеры и сцена Blender (готовые кадры лежат в web/assets)
+blender/out/
+# документ кейса от организаторов не публикуем
+data/Case_KSM_Steklo_dengi_klient.pdf

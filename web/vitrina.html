@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Витрина остатков</title>
+<link rel="stylesheet" href="styles.css">
+<script type="importmap">{"imports":{"three":"./vendor/three/three.module.js"}}</script>
+</head>
+<body>
+<div id="stage" class="vitrina">
+  <canvas id="gl" aria-label="Изделие из стекла на стене в настоящем размере рядом с силуэтом человека"></canvas>
+  <svg id="dims" aria-hidden="true">
+    <line id="dim-w-line"/><line id="dim-h-line"/>
+  </svg>
+  <div class="dim" id="dim-w" hidden></div>
+  <div class="dim" id="dim-h" hidden></div>
+
+  <header class="bar glass" data-glass="bar">
+    <a class="word" href="index.html">Насквозь</a>
+    <div class="bar-title">Витрина остатков</div>
+    <div class="who" data-glass="ghost">для клиента</div>
+  </header>
+
+  <aside class="panel left glass" data-glass="pane">
+    <section class="block">
+      <h2 class="h">Что вам нужно?</h2>
+      <div class="chips" id="products" role="group" aria-label="Изделие"></div>
+      <div class="field">
+        <span class="cap">Стекло</span>
+        <div class="chips small" id="materials" role="group" aria-label="Стекло"></div>
+      </div>
+      <div class="field">
+        <label for="w"><span id="w-name">Ширина</span> <b id="w-val"></b></label>
+        <input type="range" id="w" step="10">
+      </div>
+      <div class="field">
+        <label for="h"><span id="h-name">Высота</span> <b id="h-val"></b></label>
+        <input type="range" id="h" step="10">
+      </div>
+    </section>
+  </aside>
+
+  <aside class="panel glass" data-glass="pane" aria-live="polite">
+    <section class="block">
+      <h2 class="h">Три предложения</h2>
+      <div class="offers" id="offers" role="radiogroup" aria-label="Предложения"></div>
+      <p class="note" id="hardware"></p>
+      <div class="total" data-glass="accent" data-tint="lime"><span>Итого</span> <b id="total">—</b></div>
+      <button type="button" class="btn lime wide" id="send" data-glass="accent" data-tint="lime">Отправить менеджеру</button>
+      <p class="note center" id="send-note">Цена предварительная, подтвердит менеджер</p>
+    </section>
+  </aside>
+
+  <div class="loader" id="loader">Открываю витрину…</div>
+</div>
+<script type="module" src="vitrina.js"></script>
+</body>
+</html>
