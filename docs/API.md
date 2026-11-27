@@ -11,7 +11,7 @@
 
 | Запрос | Ответ |
 |---|---|
-| `GET /api/health` | `{"ok": true}` |
+| `GET /api/health` | `{"ok": true, "busy": null, "cutting_ready": true, "copilot": {"model": "claude-haiku-5-5", "ready": true, "error": null}}` — `copilot.ready: false` и `error` с текстом, если нет пакета `anthropic` или ключа `ANTHROPIC_API_KEY` |
 | `GET /api/stock` | `{"materials": {id: {"name", "price", "thick", "temp"}}, "stock": [{"id", "material", "L", "W", "age", "defect", "rack", "cell", "place"}], "total_value": 1458940}` |
 | `GET /api/cutting` | последний раскрой, форма ниже; если ещё не считали — посчитать на текущих данных |
 | `GET /api/clients` | `{"picks": [{"app_id", "client_id", "type", "group", "past", "days", "complaint", "manager", "sum", "score", "reason", "message"}], "base_rate": 0.426, "n": 700}` — 25 заявок, `reason` — одна фраза, почему клиент вернётся, `message` — готовый текст напоминания |
@@ -37,7 +37,8 @@
 | Запрос | Тело | Ответ |
 |---|---|---|
 | `POST /api/find` | `{"text": "серое 8 мм, 500×500"}` | `{"ok": true, "request": {"material", "w", "h"}, "remnant": {…как в /api/stock…} или null, "price": 5000, "saving": 5000, "reply": "текст ассистента", "remind": [{"client_id", "type", "past", "days", "complaint"}]}` |
-| `POST /api/assistant` | `{"question": "…"}` | `{"answer": "…"}` — только по базе знаний |
+| `POST /api/assistant` | `{"question": "…"}` | `{"answer": "…", "type": "price/sheet/compute/hardware/rule/unknown", "numbers": [числа из базы и посчитанные из них], "sources": [{"id", "name", "prices": [{"label", "value"}]}], "rule": {"id", "text"} или null, "base": "источник базы"}` — только по базе знаний |
+| `POST /api/copilot` | `{"messages": [{"role": "user"/"assistant", "content": "текст"}], "brief": false}` | AI-менеджер (Claude Haiku 5.5): поток `application/x-ndjson`, по событию на строку — `step`, `action`, `card`, `text`, `done` или `error`; `brief: true` — «Утро менеджера», 3–5 дел на сегодня. Поля событий и карточек — в `docs/COPILOT.md` |
 | `POST /api/stock/add` | `{"material", "L", "W", "defect": 0}` (место можно не указывать: первая свободная ячейка) | `{"ok": true, "remnant": {…}}` |
 | `POST /api/stock/remove` | `{"id": "R017"}` | `{"ok": true}` |
 | `POST /api/upload` | `{"kind": "stock" / "orders" / "questions" / "applications" / "dialogs", "csv": "текст файла"}` | `{"ok": true, "rows": 200}` — файл проверяется по заголовкам, рабочая копия заменяется |

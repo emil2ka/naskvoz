@@ -3,9 +3,11 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
 <title>Насквозь</title>
 <link rel="stylesheet" href="styles.css">
 <link rel="stylesheet" href="sections.css">
+<link rel="stylesheet" href="copilot.css">
 <script type="importmap">{"imports":{"three":"./vendor/three/three.module.js"}}</script>
 </head>
 <body>
@@ -23,7 +25,7 @@
     <div class="word">Насквозь</div>
     <form class="ask" id="ask" autocomplete="off" data-glass="ghost">
       <label class="sr" for="q">Что просит клиент</label>
-      <input id="q" type="text" value="серое 8 мм, 500×500" placeholder="Материал и размер, например зеркало 600×400">
+      <input id="q" type="text" value="серое 8 мм, 500×500" placeholder="Размер — подберу кусок. Вопрос — отвечу по прайсу">
       <button type="submit" class="go" data-glass="solid" data-tint="ink">
         <svg class="ic" aria-hidden="true"><use href="#i-scan-search"/></svg><span>Подобрать</span>
       </button>
@@ -47,7 +49,22 @@
     <div class="empty-req" id="empty-req">
       <svg class="ic big" aria-hidden="true"><use href="#i-scan-search"/></svg>
       <b>Что просит клиент?</b>
-      <span>Материал и размер в строке сверху, затем «Подобрать»</span>
+      <span>Размер — подберу кусок со склада. Вопрос — отвечу по прайсу.</span>
+      <div class="try" id="try">
+        <button type="button" class="chip-s" data-q="зеркало 600×400"><svg class="ic" aria-hidden="true"><use href="#i-scan-search"/></svg>зеркало 600×400</button>
+        <button type="button" class="chip-s" data-q="Стекло 6 мм прозрачное 1200×1800, сколько будет?"><svg class="ic" aria-hidden="true"><use href="#i-message-circle-question"/></svg>сколько стоит 1200×1800?</button>
+        <button type="button" class="chip-s" data-q="Сколько стоит фацет на стекло 6 мм?"><svg class="ic" aria-hidden="true"><use href="#i-message-circle-question"/></svg>а фацет?</button>
+      </div>
+    </div>
+    <div id="ask-result" hidden>
+      <div class="qa-q"><svg class="ic" aria-hidden="true"><use href="#i-user"/></svg><span id="qa-q"></span></div>
+      <div class="bubble-wrap">
+        <p class="bubble qa-a" id="qa-a" data-glass="ghost" data-alpha="0.62"></p>
+        <button type="button" class="icon-btn" id="qa-copy" aria-label="Скопировать ответ клиенту"><svg class="ic" aria-hidden="true"><use href="#i-copy"/></svg></button>
+      </div>
+      <div class="facts" id="qa-check"></div>
+      <button type="button" class="btn lime wide" id="qa-pick" hidden></button>
+      <div id="qa-src"></div>
     </div>
     <div id="req-result" hidden>
       <div class="price-card" data-glass="accent" data-tint="lime">
@@ -79,6 +96,24 @@
       <button type="button" class="btn lime take" id="take" data-glass="solid" data-tint="lime"></button>
       <div class="pick-result" id="pick-result" data-glass="pane" hidden></div>
     </div>
+  </section>
+
+  <section class="month" id="month" hidden aria-label="Месяц заказов за 30 секунд">
+    <div class="month-hud" id="month-hud" data-glass="pane">
+      <div class="m-top"><svg class="ic" aria-hidden="true"><use href="#i-calendar"/></svg><b id="m-day">День 1</b><span class="m-bar"><i id="m-bar"></i></span></div>
+      <button type="button" class="icon-btn" id="month-stop" data-glass="ghost" aria-label="Остановить"><svg class="ic" aria-hidden="true"><use href="#i-x"/></svg></button>
+      <div class="m-money"><b id="m-money">0 ₸</b><span>не потрачено на новое стекло</span></div>
+      <div class="facts m-facts"><span class="chip-s good"><svg class="ic" aria-hidden="true"><use href="#i-scissors"/></svg><b id="m-parts">0</b><span id="m-total"></span></span><span class="chip-s"><svg class="ic" aria-hidden="true"><use href="#i-warehouse"/></svg><b id="m-rem">0</b>&nbsp;кусков</span></div>
+    </div>
+    <div class="month-end" id="month-end" data-glass="pane" hidden>
+      <span class="me-cap"><svg class="ic" aria-hidden="true"><use href="#i-calendar"/></svg>Месяц заказов</span>
+      <b class="me-money" id="me-money"></b>
+      <span class="me-sub">не потрачено на новое стекло</span>
+      <div class="facts"><span class="chip-s good"><svg class="ic" aria-hidden="true"><use href="#i-scissors"/></svg><span id="me-parts"></span></span><span class="chip-s"><svg class="ic" aria-hidden="true"><use href="#i-warehouse"/></svg><span id="me-rem"></span></span><span class="chip-s"><svg class="ic" aria-hidden="true"><use href="#i-layers"/></svg><span id="me-cov"></span></span></div>
+      <div class="pr-actions"><button type="button" class="btn ghost" id="me-again" data-glass="ghost"><svg class="ic" aria-hidden="true"><use href="#i-refresh-cw"/></svg>Ещё раз</button><button type="button" class="btn lime" id="me-done" data-glass="solid" data-tint="lime"><svg class="ic" aria-hidden="true"><use href="#i-check"/></svg>Готово</button></div>
+    </div>
+    <span class="month-plus" aria-hidden="true"></span><span class="month-plus" aria-hidden="true"></span><span class="month-plus" aria-hidden="true"></span>
+    <span class="month-plus" aria-hidden="true"></span><span class="month-plus" aria-hidden="true"></span><span class="month-plus" aria-hidden="true"></span>
   </section>
 
   <section class="sheet glass" id="sheet" data-glass="sheet" data-scroll hidden aria-live="polite"></section>

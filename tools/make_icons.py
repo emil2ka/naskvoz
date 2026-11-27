@@ -15,7 +15,9 @@ trending-up zap tag hash list grid-2x2 maximize-2 minus square-dashed frame rows
 columns-2 lamp-wall-down sofa ruler-dimension-line move scaling sliders-horizontal phone-call message-square-text building-2
 factory palette utensils-crossed scissors-line-dashed boxes
 folder-open circle puzzle
-move-vertical move-diagonal droplet pin bolt wrench'''.split()
+move-vertical move-diagonal droplet pin bolt wrench
+calculator shield-check book-open file-text message-circle-question badge-check receipt
+sunrise arrow-up rotate-ccw chevron-down chevron-up eye-off loader-circle list-checks square-pen lock'''.split()
 syms = []
 for n in NAMES:
     s = open(os.path.join(SRC, n + '.mjs'), encoding='utf8').read()

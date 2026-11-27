@@ -272,6 +272,10 @@ export function initSections({ st, app }) {
       catch (e) { app.toast(e.message); runBtn.disabled = false; runBtn.classList.remove('spin'); setLabel(runBtn, 'Пересчитать'); }
     });
     const csvBtn = btn('download', 'solution.csv', 'ghost', { title: 'Скачать solution.csv' });
+    // весь раскрой месяца в цехе за 30 секунд
+    const monthBtn = btn('play', 'Месяц в цехе', 'lime', { title: 'Показать в цехе, как месяц заказов режется из остатков' });
+    monthBtn.addEventListener('click', () => app.playMonth && app.playMonth(c));
+    runBtn.className = runBtn.className.replace('lime', 'ghost');
     csvBtn.addEventListener('click', () => download('solution.csv', solutionCsv(c)));
     const used = c.remnants.filter((r) => r.parts && r.parts.length).sort((a, b) => b.parts.length - a.parts.length || b.L * b.W - a.L * a.W);
     const grid = h('div', { class: 'cut-grid' });
@@ -303,7 +307,7 @@ export function initSections({ st, app }) {
       + ' Из новых листов: ' + newCount + ' ' + plural(newCount, 'деталь', 'детали', 'деталей') + '.';
     return h('div', null,
       head('Раскрой', c.stale ? badge('triangle-alert', 'склад изменён', 'warn', 'Склад меняли после расчёта — пересчитайте') : null, note,
-        runBtn, uploadButton('orders', 'CSV', 'Загрузить заказы из CSV', async () => { delete cache.cutting; render(true); }), csvBtn),
+        monthBtn, runBtn, uploadButton('orders', 'CSV', 'Загрузить заказы из CSV', async () => { delete cache.cutting; render(true); }), csvBtn),
       h('div', { class: 'kpis' },
         kpi('layers', pct(c.coverage, 2), c.bound ? 'остатками · потолок ' + pct(c.bound, 2) : 'остатками', 'main', 'Доля площади деталей, закрытая остатками'),
         kpi('banknote', money(c.money), 'сэкономлено', null, 'Не пришлось резать нового стекла'),

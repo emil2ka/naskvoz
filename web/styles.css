@@ -106,6 +106,26 @@ a { color: inherit; }
 .remind-list b { font-size: 15px; }
 .remind-list .facts .chip-s { font-size: 13px; padding: 4px 9px; }
 
+/* ---------- ассистент: ответ по прайсу, у каждого числа видно, откуда оно ---------- */
+.try { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; margin-top: 8px; }
+.try .chip-s { border: 0; cursor: pointer; color: var(--ink); font: inherit; font-size: 14px; font-weight: 550; }
+.try .chip-s .ic, .qa-q .ic, .src-head .ic { width: 16px; height: 16px; }
+#ask-result { display: flex; flex-direction: column; gap: 12px; }
+#ask-result[hidden] { display: none; }
+.qa-q { align-self: flex-end; display: flex; align-items: flex-start; gap: 8px; max-width: 92%; background: rgba(13, 18, 23, 0.06); border-radius: 18px 18px 6px 18px; padding: 10px 14px; font-size: 15px; line-height: 1.4; color: var(--muted); }
+.qa-q .ic { flex: none; margin-top: 2px; }
+.qa-a mark { color: inherit; border-radius: 6px; padding: 0 3px; margin: 0 -1px; font-weight: 650; font-variant-numeric: tabular-nums; }
+.qa-a mark.n-base { background: rgba(200, 242, 90, 0.75); cursor: pointer; }
+.qa-a mark.n-calc { background: transparent; box-shadow: inset 0 -2px 0 var(--lime-deep); border-radius: 0; }
+.src-card { background: var(--platter); border-radius: 18px; padding: 10px 12px; display: flex; flex-direction: column; gap: 8px; }
+.src-head { display: flex; align-items: center; gap: 6px; font-size: 13px; color: var(--muted); }
+.src-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.src-row b { font-size: 15px; font-weight: 650; margin-right: 4px; }
+.src-p { border-radius: 999px; background: rgba(255, 255, 255, 0.8); padding: 4px 10px; font-size: 13.5px; font-variant-numeric: tabular-nums; transition: background 0.25s; }
+.src-p.on { background: rgba(200, 242, 90, 0.75); font-weight: 650; }
+.src-p.flash { background: var(--lime); box-shadow: 0 0 0 3px rgba(200, 242, 90, 0.5); }
+.src-card p { margin: 0; font-size: 14.5px; line-height: 1.4; }
+
 /* ---------- подбор куска: стол резки во весь экран, его рисует тот же холст, что и цех ---------- */
 .picker { position: absolute; inset: 0; z-index: 2; touch-action: pan-y; cursor: grab; }
 .picker.dragging { cursor: grabbing; }
@@ -136,6 +156,33 @@ a { color: inherit; }
 .pr-cap .ic { width: 17px; height: 17px; }
 .pr-chips { display: flex; flex-wrap: wrap; gap: 6px; }
 .pr-actions { display: flex; gap: 10px; justify-content: flex-end; flex-wrap: wrap; }
+
+/* ---------- месяц за 30 секунд: счётчик над цехом и итог ---------- */
+.month { position: absolute; inset: 0; z-index: 2; pointer-events: none; }
+.month > * { pointer-events: auto; }
+.month-hud { position: absolute; top: calc(var(--top) + 4px); left: 50%; transform: translateX(-50%); width: min(560px, calc(100% - 32px)); border-radius: 30px; padding: 14px 14px 14px 20px; display: grid; grid-template-columns: 1fr auto; gap: 6px 12px; align-items: center; background: rgba(255, 255, 255, 0.8); box-shadow: 0 16px 40px rgba(20, 40, 60, 0.16); }
+.m-top { display: flex; align-items: center; gap: 10px; font-size: 16px; }
+.m-top b { min-width: 4.6em; font-variant-numeric: tabular-nums; }
+.m-bar { flex: 1; height: 6px; border-radius: 999px; background: rgba(13, 18, 23, 0.1); overflow: hidden; }
+.m-bar i { display: block; height: 100%; width: 0; border-radius: inherit; background: var(--lime-deep); }
+.m-money { grid-column: 1 / -1; display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 12px; }
+.m-money b { font-size: 46px; font-weight: 700; letter-spacing: -0.045em; font-variant-numeric: tabular-nums; line-height: 1.05; }
+.m-money span { color: var(--muted); font-size: 15px; }
+.m-facts { grid-column: 1 / -1; }
+.m-facts b { font-variant-numeric: tabular-nums; }
+.month-end { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); width: min(520px, calc(100% - 32px)); border-radius: 34px; padding: 26px 24px 20px; display: flex; flex-direction: column; align-items: center; gap: 10px; text-align: center; background: rgba(255, 255, 255, 0.84); box-shadow: 0 24px 60px rgba(20, 40, 60, 0.2); }
+.me-cap { display: inline-flex; align-items: center; gap: 8px; color: var(--muted); font-size: 15px; }
+.me-money { font-size: 64px; font-weight: 700; letter-spacing: -0.05em; line-height: 1; font-variant-numeric: tabular-nums; }
+.me-sub { color: var(--muted); font-size: 16px; margin-top: -4px; }
+.month-end .facts { justify-content: center; margin: 6px 0 4px; }
+.month-end .pr-actions { justify-content: center; }
+.month-plus { position: absolute; left: 0; top: 0; transform: translate(-50%, -50%); background: var(--lime); color: var(--ink); border-radius: 999px; padding: 6px 13px; font-size: 19px; font-weight: 700; white-space: nowrap; font-variant-numeric: tabular-nums; opacity: 0; pointer-events: none; box-shadow: 0 10px 24px rgba(60, 90, 0, 0.3); }
+.month-plus.go { animation: plus-up 1.2s ease-out forwards; }
+@keyframes plus-up { 0% { opacity: 0; transform: translate(-50%, -20%); } 14% { opacity: 1; } 70% { opacity: 1; } 100% { opacity: 0; transform: translate(-50%, -320%); } }
+@media (max-width: 520px) {
+  .m-money b { font-size: 34px; }
+  .me-money { font-size: 46px; }
+}
 
 /* подписи в сцене */
 .callout { position: absolute; left: 0; top: 0; display: flex; flex-direction: column; gap: 2px; background: var(--lime); color: var(--ink); border-radius: 16px 16px 16px 5px; padding: 10px 16px 11px; box-shadow: 0 12px 30px rgba(20, 40, 10, 0.28); white-space: nowrap; pointer-events: none; will-change: transform; }

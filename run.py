@@ -10,7 +10,10 @@
 Рабочие данные лежат в work/; при первом запуске туда копируются открытые
 данные из data/PACK_for_teams. Остановить: Ctrl+C.
 
-Только стандартная библиотека Python 3, без установки пакетов.
+Всё, кроме AI-менеджера, — стандартная библиотека Python 3. AI-менеджеру
+(POST /api/copilot, договор в docs/COPILOT.md) нужны пакет anthropic
+(pip3 install -r requirements.txt) и ключ: файл ~/.config/naskvoz/anthropic.env
+со строкой ANTHROPIC_API_KEY=sk-ant-… (он важнее переменной) или переменная ANTHROPIC_API_KEY.
 """
 import argparse
 import errno
@@ -29,9 +32,11 @@ WEB = os.path.join(ROOT, 'web')
 sys.path.insert(0, os.path.join(ROOT, 'engine'))
 
 import api  # noqa: E402
+import copilot  # noqa: E402
 
 MAX_BODY = 50 * 1024 * 1024
 WS = None
+COPILOT = None
 
 
 def say(*a):
@@ -39,7 +44,7 @@ def say(*a):
 
 
 GET = {
-    '/api/health': lambda: WS.health(),
+    '/api/health': lambda: dict(WS.health(), copilot=COPILOT.status()),
     '/api/stock': lambda: WS.stock_view(),
     '/api/cutting': lambda: WS.cutting(),
     '/api/clients': lambda: WS.clients(),
@@ -57,6 +62,7 @@ POST = {
     '/api/cutting/run': lambda b: WS.run_cutting(b.get('seconds')),
     '/api/closed-run': lambda b: WS.closed_run(b),
     '/api/reset': lambda b: WS.reset(),
+    '/api/copilot': None,                     # поток NDJSON, обрабатывает Handler._copilot
 }
 
 
@@ -93,6 +99,8 @@ class Handler(SimpleHTTPRequestHandler):
         return super().do_HEAD()
 
     def do_POST(self):
+        if unquote(urlparse(self.path).path).rstrip('/') == '/api/copilot':
+            return self._copilot()
         if self.path.startswith('/api/'):
             return self._api('POST')
         return self._send(405, {'ok': False, 'error': 'POST принимают только адреса /api/…'})
@@ -120,6 +128,35 @@ class Handler(SimpleHTTPRequestHandler):
         if not isinstance(body, dict):
             raise api.ApiError('Тело запроса должно быть объектом JSON: {…}.')
         return body
+
+    def _copilot(self):
+        """AI-менеджер: поток NDJSON, по событию на строку, буфер сбрасывается после каждой."""
+        t0 = time.time()
+        try:
+            body = self._read_body()
+        except api.ApiError as e:
+            body, bad = None, str(e)
+        self.send_response(200)
+        self.send_header('Content-Type', 'application/x-ndjson; charset=utf-8')
+        self.send_header('Cache-Control', 'no-store')
+        self.send_header('X-Accel-Buffering', 'no')
+        self.send_header('Connection', 'close')
+        self.end_headers()
+        self.close_connection = True
+        events = iter([{'type': 'error', 'message': bad}]) if body is None else COPILOT.run(body)
+        last = None
+        try:
+            for ev in events:
+                last = ev.get('type')
+                self.wfile.write((json.dumps(ev, ensure_ascii=False) + '\n').encode('utf-8'))
+                self.wfile.flush()
+        except (BrokenPipeError, ConnectionResetError):
+            last = 'обрыв'
+        finally:
+            close = getattr(events, 'close', None)
+            if close:
+                close()
+        say('POST /api/copilot %s за %.0f мс' % (last, 1000 * (time.time() - t0)))
 
     def _api(self, method):
         t0 = time.time()
@@ -172,7 +209,7 @@ def serve(port, tries=10):
 
 
 def main():
-    global WS
+    global WS, COPILOT
     ap = argparse.ArgumentParser(description='Насквозь: экраны и расчёты одной командой')
     ap.add_argument('--port', type=int, default=8765)
     ap.add_argument('--no-browser', action='store_true', help='не открывать браузер')
@@ -180,11 +217,17 @@ def main():
     a = ap.parse_args()
     if not os.path.isdir(WEB):
         raise SystemExit('Нет папки web/ рядом с run.py')
+    key_from, key_note = copilot.load_key_file()     # ~/.config/naskvoz/anthropic.env поверх переменной окружения
     WS = api.Workspace(work=os.path.abspath(a.work), log=say)
+    COPILOT = copilot.Copilot(WS, log=say)
     httpd, port = serve(a.port)
     url = 'http://127.0.0.1:%d/' % port
     say('Насквозь работает: %s  (остановить: Ctrl+C)' % url)
     say('рабочие данные: %s' % os.path.relpath(WS.work, ROOT))
+    cs = COPILOT.status()
+    say('AI-менеджер: %s' % ('%s, ключ: %s' % (cs['model'], key_from) if cs['ready'] else cs['error']))
+    if key_note:
+        say('AI-менеджер: ' + key_note)
     threading.Thread(target=warm_up, daemon=True).start()
     if not a.no_browser:
         threading.Timer(0.6, lambda: webbrowser.open(url)).start()

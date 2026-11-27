@@ -5,6 +5,7 @@ import { createStage, money, clamp, easeInOut, easeOut, reduced } from './stage.
 import { getJSON, post } from './api.js';
 import { createPicker } from './picker.js';
 import { initSections } from './sections.js';
+import { initCopilot } from './copilot.js';
 
 const $ = (id) => document.getElementById(id);
 const LIME = 0xc8f25a;
@@ -51,6 +52,15 @@ function parse(text) {
   else if (/бронз/.test(s)) mat = 'bronze-8';
   else mat = t === 8 ? 'clear-8' : t === 6 ? 'clear-6' : 'clear-4';
   return { mat, w: Math.max(a, b), h: Math.min(a, b) };
+}
+
+// Вопрос клиента, а не «материал и размер»: знак вопроса, вопросительное слово или текст, в котором нет размера.
+function isQuestion(text) {
+  const s = String(text).trim().toLowerCase().replace(/ё/g, 'е');
+  if (!s) return false;
+  if (/\?\s*$/.test(s)) return true;
+  if (/^(сколько|почем|какая|какой|какие|каков|можно|есть ли|а |вы |сделайте|как |где |когда|что |подскажите|скажите|у вас)/.test(s)) return true;
+  return !parse(s);
 }
 
 // Самый маленький остаток, в который деталь входит по правилам раскроя (отступ 5 мм с каждой стороны).
@@ -288,6 +298,163 @@ function select(rec, req, instant) {
   }, () => { if (id === runId) land(p, req); });
 }
 
+/* ------------------------------------------------------------------ месяц за 30 секунд */
+
+// Весь раскрой месяца в цехе: по дням заказов куски слетают со стеллажей на стол, вспыхивают лаймом и уходят в дело.
+// Один общий таймер на 30 с: положение каждого куска считается от времени, поэтому кадры можно прокручивать без окна.
+const MONTH_S = 30, FLY = 1.15, GLOW = 0.4, GONE = 0.35;
+let month = null;
+const mEl = (id) => document.getElementById(id);
+let tickCtx = null;
+function tick(loud) {
+  try {
+    tickCtx = tickCtx || new (window.AudioContext || window.webkitAudioContext)();
+    const t = tickCtx.currentTime, o = tickCtx.createOscillator(), g = tickCtx.createGain();
+    o.frequency.value = loud ? 1320 : 2200 + Math.random() * 500;
+    g.gain.setValueAtTime(loud ? 0.08 : 0.018, t); g.gain.exponentialRampToValueAtTime(0.0004, t + (loud ? 0.6 : 0.07));
+    o.connect(g).connect(tickCtx.destination); o.start(t); o.stop(t + (loud ? 0.62 : 0.08));
+  } catch { /* без звука */ }
+}
+
+async function playMonth(cut) {
+  if (month) return;
+  cut = cut && cut.remnants ? cut : await getJSON('cutting');
+  if (!cut || !cut.remnants) { toast('Нет раскроя: нужен сервер (python3 run.py)', 4000); return; }
+  picker.close(); sections.show('request'); restore(); markMaterial(null);
+  app.setRequestVisible(false);
+  // дни месяца: заказы по номеру делятся на 30 дней; кусок уходит в день своего первого заказа
+  const orders = [...new Set([...cut.remnants.flatMap((r) => r.parts.map((p) => p.order)), ...(cut.new_parts || []).map((p) => p.order)])].sort();
+  const dayOf = new Map(orders.map((o, i) => [o, Math.floor((i * 30) / orders.length) + 1]));
+  const jobs = cut.remnants.filter((r) => r.parts && r.parts.length).map((r) => {
+    const price = (MATS[r.material] || {}).price || 0;
+    return { r, day: dayOf.get(r.parts.map((p) => p.order).sort()[0]) || 1, parts: r.parts.length,
+      money: r.parts.reduce((s, p) => s + (p.w * p.h) / 1e6 * price, 0), p: panes.get(r.id), phase: 0 };
+  }).sort((a, b) => a.day - b.day || (a.r.id < b.r.id ? -1 : 1));
+  const span = MONTH_S - 4.5;                                  // последние секунды — итог
+  const perDay = new Map();
+  jobs.forEach((j) => perDay.set(j.day, (perDay.get(j.day) || 0) + 1));
+  const seen = new Map();
+  jobs.forEach((j, i) => {
+    const n = seen.get(j.day) || 0; seen.set(j.day, n + 1);
+    j.t0 = ((j.day - 1) + n / perDay.get(j.day)) / 30 * span;
+    j.land = new THREE.Vector3(tablePos.x + (((i * 0.618) % 1) - 0.5) * 1.6, 0, tablePos.z + (((i * 0.382) % 1) - 0.5) * 1.0);
+    j.lift = (i % 6) * 0.003;
+  });
+  const total = { money: jobs.reduce((s, j) => s + j.money, 0), parts: cut.parts_from_stock, all: cut.parts_total, rem: jobs.length };
+  month = { jobs, total, shown: 0, money: 0, parts: 0, rem: 0, tw: null, cut };
+  mEl('m-total').textContent = '\u00a0из ' + total.all + ' деталей';
+  mEl('month-end').hidden = true; mEl('month-hud').hidden = false; mEl('month').hidden = false; st.fadeIn(mEl('month-hud'));
+  runMonth();
+}
+
+function runMonth() {
+  const m = month;
+  m.money = m.parts = m.rem = 0; m.shown = 0; plusT = -1;
+  const tmpQ = new THREE.Quaternion();
+  m.tw = tween(MONTH_S, (k) => {
+    const t = k * MONTH_S;
+    const day = Math.min(30, Math.floor((t / (MONTH_S - 4.5)) * 30) + 1);
+    mEl('m-day').textContent = 'День ' + day;
+    mEl('m-bar').style.width = Math.min(100, (t / (MONTH_S - 4.5)) * 100).toFixed(1) + '%';
+    for (const j of m.jobs) {
+      const q = t - j.t0;
+      if (q < 0) continue;
+      const p = j.p;
+      if (j.phase === 0) {                                         // взлёт со стеллажа
+        j.phase = 1;
+        if (p) {
+          p.pivot.updateWorldMatrix(true, true);
+          p.mesh.material = PICKED[p.mat]; p.outline.material = pickedLine; p.mesh.castShadow = true;
+          scene.attach(p.mesh);
+          const from = p.mesh.position.clone();
+          const out = new THREE.Vector3(0, 0, p.f).transformDirection(p.pivot.matrixWorld);
+          const up = from.clone().addScaledVector(out, 0.45); up.y += p.W * 0.5 + 0.6;
+          if (p.f < 0) up.y = Math.max(up.y, 2.3 + p.W / 2);
+          const end = j.land.clone(); end.y = TOP + p.T / 2 + 0.003 + j.lift;
+          const above = end.clone(); above.y += 0.9;
+          const mid = up.clone().lerp(above, 0.5); mid.y = Math.max(mid.y + 0.8, 3.0);
+          j.path = new THREE.CatmullRomCurve3([from, up, mid, above, end], false, 'catmullrom', 0.35);
+          j.q0 = p.mesh.quaternion.clone();
+        }
+      }
+      if (q < FLY) {
+        if (p) { const e = easeInOut(q / FLY); j.path.getPoint(e, p.mesh.position); p.mesh.quaternion.copy(tmpQ.copy(j.q0).slerp(QFLAT, clamp((e - 0.15) / 0.6, 0, 1))); }
+        continue;
+      }
+      if (j.phase === 1) {                                         // лёг на стол: в дело
+        j.phase = 2;
+        m.money += j.money; m.parts += j.parts; m.rem += 1;
+        if (p) p.mesh.position.copy(j.path.getPoint(1));
+        plus(j.money, j.land, t);
+        if (m.rem % 2) tick(false);
+      }
+      if (q < FLY + GLOW) continue;
+      if (q < FLY + GLOW + GONE) {                                 // режется и уходит со стола
+        if (p) { const e = (q - FLY - GLOW) / GONE; p.mesh.scale.set(p.L * (1 - e * 0.85), p.W * (1 - e * 0.85), p.T); p.mesh.position.y = TOP + p.T / 2 + j.lift - e * 0.02; }
+        continue;
+      }
+      if (j.phase === 2) { j.phase = 3; if (p) p.mesh.visible = false; }
+    }
+    m.shown += (m.money - m.shown) * 0.22;
+    mEl('m-money').textContent = money(m.shown);
+    mEl('m-parts').textContent = String(m.parts);
+    mEl('m-rem').textContent = String(m.rem);
+    renderer.shadowMap.needsUpdate = true;
+  }, endMonth, (k) => k);
+}
+
+// всплывающая сумма над столом
+// (не чаще раза в 0,35 с и только заметные суммы, иначе пузыри налезают друг на друга)
+let plusAt = 0, plusT = -1;
+function plus(v, at, t) {
+  if (reduced || v < 3000 || t - plusT < 0.35) return;
+  plusT = t;
+  const el = document.querySelectorAll('.month-plus')[plusAt++ % 6];
+  const s = st.project(new THREE.Vector3(at.x, TOP + 0.25, at.z));
+  el.textContent = '+' + money(v);
+  el.style.left = s.x.toFixed(0) + 'px'; el.style.top = s.y.toFixed(0) + 'px';
+  el.classList.remove('go'); void el.offsetWidth; el.classList.add('go');
+}
+
+function endMonth() {
+  const m = month; if (!m) return;
+  mEl('m-money').textContent = money(m.money);
+  mEl('m-day').textContent = 'День 30';
+  mEl('m-bar').style.width = '100%';
+  tick(true);
+  mEl('me-money').textContent = money(m.money);
+  mEl('me-parts').textContent = m.total.parts + ' из ' + m.total.all + ' деталей';
+  mEl('me-rem').textContent = m.rem + ' кусков в дело';
+  mEl('me-cov').textContent = (Math.round(m.cut.coverage * 1000) / 10).toString().replace('.', ',') + ' % площади';
+  mEl('month-hud').hidden = true;                              // итог вместо счётчика, сумма одна
+  document.querySelectorAll('.month-plus').forEach((el) => el.classList.remove('go'));
+  mEl('month-end').hidden = false; st.fadeIn(mEl('month-end'));
+}
+
+// все куски обратно на стеллажи
+function resetMonth() {
+  const m = month; if (!m) return;
+  if (m.tw) { const i = tweens.indexOf(m.tw); if (i >= 0) tweens.splice(i, 1); m.tw = null; }
+  for (const j of m.jobs) {
+    j.phase = 0;
+    const p = j.p; if (!p) continue;
+    p.pivot.add(p.mesh);
+    p.mesh.position.copy(p.home); p.mesh.quaternion.identity(); p.mesh.scale.set(p.L, p.W, p.T);
+    p.mesh.material = p.skin; p.outline.material = LINES[p.mat]; p.mesh.castShadow = false; p.mesh.visible = true;
+  }
+  renderer.shadowMap.needsUpdate = true; invalidate();
+}
+function closeMonth() {
+  if (!month) return;
+  resetMonth(); month = null;
+  mEl('month').hidden = true;
+  app.setRequestVisible(true);
+}
+mEl('me-again').addEventListener('click', () => { resetMonth(); mEl('month-end').hidden = true; mEl('month-hud').hidden = false; st.fadeIn(mEl('month-hud')); runMonth(); });
+mEl('me-done').addEventListener('click', closeMonth);
+mEl('month-stop').addEventListener('click', closeMonth);
+addEventListener('keydown', (e) => { if (e.key === 'Escape' && month) closeMonth(); });
+
 /* ------------------------------------------------------------------ панель «Запрос» */
 
 const elPrice = $('price'), elSaving = $('saving'), elReply = $('reply');
@@ -303,7 +470,7 @@ function countTo(el, to) {
 
 // Итог подбора: цена, откуда кусок, что ушло на склад, ответ клиенту, кому напомнить.
 function describe(req, { rec = null, keep = [] } = {}) {
-  $('empty-req').hidden = true; $('req-result').hidden = false;
+  $('empty-req').hidden = true; $('ask-result').hidden = true; $('req-result').hidden = false;
   const m = MATS[req.mat], price = req.w * req.h / 1e6 * m.price;
   countTo(elPrice, price);
   elSaving.innerHTML = rec ? ic('recycle') + 'экономия ' + money(price) : ic('package') + 'режем новый лист';
@@ -320,14 +487,138 @@ function describe(req, { rec = null, keep = [] } = {}) {
 }
 
 // Запрос из раздела «Склад» или с витрины: кусок известен, он летит со стеллажа на стол (без подбора).
+// Все остатки одного материала светятся лаймом на стеллажах: это то, что можно предложить вместо нового листа.
+// Подсветка для помощника: нужные куски выезжают из стопки вверх и светятся, контуры остальных гаснут.
+// Иначе кусок в глубине стопки не виден за передними листами.
+const LIT = {};
+for (const k in BASE) {
+  const f = BASE[k][0].clone();
+  f.emissive = new THREE.Color(LIME); f.emissiveIntensity = k === 'mirror-4' ? 0.2 : 0.45;
+  LIT[k] = mats6(f, pickedRim);
+}
+const LIFT = 0.26;
+let glowTw = null;
+function glow(test) {
+  const lit = new Set();
+  for (const p of panes.values()) {
+    if (p === current) continue;
+    const on = test(p);
+    if (on) lit.add(p);
+    p.outline.material = on ? pickedLine : LINES[p.mat];
+    p.mesh.material = on ? LIT[p.mat] : p.skin;
+  }
+  for (const k in LINES) LINES[k].opacity = lit.size ? 0.3 : 0.85;
+  const moving = [...panes.values()].filter((p) => p !== current && p.mesh.parent === p.pivot);
+  const from = moving.map((p) => p.mesh.position.y - p.home.y), to = moving.map((p) => (lit.has(p) ? LIFT : 0));
+  if (glowTw) { const i = tweens.indexOf(glowTw); if (i >= 0) tweens.splice(i, 1); }
+  glowTw = tween(reduced ? 0.01 : 0.4, (k) => {
+    moving.forEach((p, i) => { p.mesh.position.y = p.home.y + from[i] + (to[i] - from[i]) * k; });
+    renderer.shadowMap.needsUpdate = true;
+  }, () => { glowTw = null; }, easeOut);
+  invalidate();
+}
+function markMaterial(mat) { glow((p) => p.mat === mat); }
+// отдельные куски по номерам (для AI-менеджера)
+function highlight(ids) { const set = new Set(ids || []); glow((p) => set.has(p.rec[0])); }
+
 function run(text, instant, forceId) {
   const req = parse(text);
   if (!req) return;
   let rec = findRemnant(req);
   if (forceId) { const r = STOCK.find((x) => x[0] === forceId); if (r) { rec = r; req.whole = true; } }
+  markMaterial(null);
   select(rec, req, instant);
   describe(req, { rec });
 }
+
+/* ------------------------------------------------------------------ ассистент */
+
+const fmt = (n) => String(Math.round(n)).replace(/\B(?=(\d{3})+(?!\d))/g, '\u00a0');
+let askId = 0;
+async function askBase(text) {
+  const id = ++askId;
+  picker.close(); sections.show('request'); restore();
+  let a;
+  try { a = await post('assistant', { question: text }); }
+  catch (e) { toast(e.message, 5000); return; }
+  if (id !== askId) return;
+  showAnswer(text, a);
+}
+
+// Ответ ассистента: числа из прайса подсвечены (нажмёшь — видно строку прайса), посчитанные подчёркнуты.
+function showAnswer(text, a) {
+  $('empty-req').hidden = true; $('req-result').hidden = true;
+  const box = $('ask-result'); box.hidden = false; st.fadeIn(box);
+  $('qa-q').textContent = text;
+  const base = [];
+  for (const s of a.sources || []) for (const p of s.prices) base.push(p.value);
+  const near = (list, v) => list.some((x) => Math.abs(x - v) < 0.51);
+  const el = $('qa-a'); el.replaceChildren();
+  // разряды и знак тенге не отрываются от числа при переносе строки
+  a.answer = a.answer.replace(/(\d) (?=\d{3}(?!\d))/g, '$1\u00a0').replace(/ ₸/g, '\u00a0₸');
+  let fromBase = 0, counted = 0, last = 0;
+  const re = /\d{1,3}(?:[ \u00a0\u202f]\d{3})+(?:,\d+)?|\d+(?:,\d+)?/g;
+  for (const m of a.answer.matchAll(re)) {
+    const v = parseFloat(m[0].replace(/[ \u00a0\u202f]/g, '').replace(',', '.'));
+    const kind = near(base, v) ? 'n-base' : near(a.numbers || [], v) ? 'n-calc' : '';
+    if (!kind) continue;
+    el.append(a.answer.slice(last, m.index));
+    const mk = Object.assign(document.createElement('mark'), { className: kind, textContent: m[0] });
+    mk.dataset.v = v;
+    if (kind === 'n-base') { fromBase++; mk.title = 'из прайса'; } else { counted++; mk.title = 'посчитано по прайсу'; }
+    el.append(mk);
+    last = m.index + m[0].length;
+  }
+  el.append(a.answer.slice(last));
+
+  const chips = [];
+  if (fromBase) chips.push(chip('badge-check', fromBase + ' из прайса', 'good'));
+  if (counted) chips.push(chip('calculator', counted + ' посчитано'));
+  if (a.type === 'unknown' || a.type === 'rule') chips.push(chip('shield-check', 'без цен и сроков от себя', 'good'));
+  if (a.type === 'unknown') chips.push(chip('user', 'ответит менеджер'));
+
+  // материал из ответа есть на складе: его остатки светятся на стеллажах
+  const same = (name, m) => name === m || name.startsWith(m + ' ') || name.startsWith(m + ',');
+  const mat = Object.keys(MATS).find((k) => (a.sources || []).some((s) => same(s.name, MATS[k].name)));
+  const pieces = mat ? STOCK.filter((r) => r[1] === mat && panes.has(r[0])).length : 0;
+  markMaterial(pieces ? mat : null);
+  if (pieces) chips.push(chip('warehouse', pieces + ' ' + (pieces % 10 === 1 && pieces % 100 !== 11 ? 'кусок' : pieces % 10 >= 2 && pieces % 10 <= 4 && (pieces % 100 < 12 || pieces % 100 > 14) ? 'куска' : 'кусков') + ' на складе'));
+  $('qa-check').innerHTML = chips.join('');
+
+  const src = [];
+  if ((a.sources || []).length) {
+    src.push(`<div class="src-card"><div class="src-head">${ic('receipt')}${a.base ? a.base.split(',')[0] : 'прайс'}</div>` +
+      a.sources.map((s) => `<div class="src-row"><b>${s.name}</b>${s.prices.map((p) => `<span class="src-p${near(a.numbers || [], p.value) ? ' on' : ''}" data-v="${p.value}">${fmt(p.value)} ₸ ${p.label}</span>`).join('')}</div>`).join('') + '</div>');
+  }
+  if (a.rule && a.rule.text && a.type !== 'compute' && a.type !== 'price') {
+    src.push(`<div class="src-card"><div class="src-head">${ic('book-open')}правило базы ${a.rule.id}</div><p>${a.rule.text}</p></div>`);
+  }
+  $('qa-src').innerHTML = src.join('');
+
+  // в вопросе есть размер, а материал есть на складе — сразу подобрать кусок дешевле нового листа
+  const req = parse(text), btn = $('qa-pick');
+  btn.hidden = !(req && pieces);
+  if (!btn.hidden) {
+    req.mat = mat;
+    btn.innerHTML = ic('scan-search') + '<span>Кусок со склада · ' + req.w + '×' + req.h + '</span>';
+    btn.onclick = () => { markMaterial(null); picker.open(req); };
+  }
+}
+
+$('qa-a').addEventListener('click', (e) => {
+  const m = e.target.closest('mark.n-base'); if (!m) return;
+  for (const p of document.querySelectorAll('#qa-src .src-p')) {
+    if (Math.abs(+p.dataset.v - +m.dataset.v) < 0.51) { p.classList.add('flash'); setTimeout(() => p.classList.remove('flash'), 1200); }
+  }
+});
+$('qa-copy').addEventListener('click', async (e) => {
+  try { await navigator.clipboard.writeText($('qa-a').textContent); toast('Ответ скопирован', 2000); } catch { toast('Не удалось скопировать: выделите текст вручную', 3000); }
+  e.currentTarget.blur();
+});
+$('try').addEventListener('click', (e) => {
+  const b = e.target.closest('[data-q]'); if (!b) return;
+  $('q').value = b.dataset.q; syncGo(); submit();
+});
 
 $('copy').addEventListener('click', async (e) => {
   const b = e.currentTarget;
@@ -413,6 +704,12 @@ const app = {
     run($('q').value, false, id);
   },
   pickClosed() { app.setRequestVisible(true); },
+  // для AI-менеджера (docs/COPILOT.md)
+  highlight, markMaterial,
+  openPicker(req) { sections.show('request'); restore(); markMaterial(null); picker.open(req); },
+  showSection(name) { picker.close(); sections.show(name); },
+  askBase: (text) => askBase(text),
+  playMonth: (cut) => playMonth(cut),
 };
 
 // Менеджер взял кусок: он списывается со склада, обрезки ложатся на стеллажи новыми остатками.
@@ -454,17 +751,29 @@ st.onFrame(() => {
 const sections = initSections({ st, app });
 const picker = createPicker({ st, app, mats: MATS, short: SHORT, onTake });
 picker.prefetch();
+const copilot = initCopilot({ st, app });
 // вкладка во время подбора: подбор закрывается, раздел открывается как обычно
-$('tabs').addEventListener('click', (e) => { if (picker.isOpen && e.target.closest('.tab')) picker.close(); }, true);
+$('tabs').addEventListener('click', (e) => { if (!e.target.closest('.tab')) return; if (picker.isOpen) picker.close(); if (month) closeMonth(); }, true);
 
 // «Подобрать»: все подходящие куски лентой и живой стол резки.
 function pick() {
   const req = parse($('q').value);
   if (!req) { toast('Напишите материал и размер, например: зеркало 600×400', 4000); $('q').focus(); return; }
-  sections.show('request'); restore();
+  sections.show('request'); restore(); markMaterial(null);
   picker.open(req);
 }
-$('ask').addEventListener('submit', (e) => { e.preventDefault(); $('q').blur(); pick(); });
+// Одна строка на всё: размер — подбор куска, вопрос — ответ ассистента. Кнопка показывает, что будет.
+const goBtn = document.querySelector('#ask .go');
+function syncGo() {
+  const q = isQuestion($('q').value);
+  if (goBtn.dataset.mode === (q ? 'ask' : 'pick')) return;
+  goBtn.dataset.mode = q ? 'ask' : 'pick';
+  goBtn.innerHTML = ic(q ? 'message-circle-question' : 'scan-search') + '<span>' + (q ? 'Спросить' : 'Подобрать') + '</span>';
+}
+function submit() { $('q').blur(); if (isQuestion($('q').value)) copilot.ask($('q').value); else pick(); }
+$('q').addEventListener('input', syncGo);
+syncGo();
+$('ask').addEventListener('submit', (e) => { e.preventDefault(); submit(); });
 
 // Вступление: стекло встаёт на стеллажи волной, потом сразу открывается подбор для примера из строки.
 function intro() {

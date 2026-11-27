@@ -884,8 +884,16 @@ class Workspace:
     def ask(self, question):
         if not isinstance(question, str) or not question.strip():
             raise ApiError('Пустой вопрос: напишите, что спрашивает клиент.')
-        a = assistant.answer(question, self.kb())
-        return {'answer': a['text'], 'type': a['type']}
+        kb = self.kb()
+        a = assistant.answer(question, kb)
+        # откуда каждое число ответа: строки прайса найденных товаров и правило базы
+        fields = (('price_m2', 'за м²'), ('price_sheet', 'целый лист'), ('price_retail', 'в розницу'), ('price_bulk', 'от 100 шт.'))
+        sources = [{'id': p.id, 'name': p.name,
+                    'prices': [{'label': label, 'value': getattr(p, k)} for k, label in fields if getattr(p, k) is not None]}
+                   for p in (kb.by_id[i] for i in a['product_ids'] if i in kb.by_id)]
+        rule = {'id': a['rule'], 'text': kb.rules.get(a['rule'], '')} if a.get('rule') else None
+        return {'answer': a['text'], 'type': a['type'], 'numbers': a['numbers'], 'sources': sources, 'rule': rule,
+                'base': kb.data.get('источник', '')}
 
     def _reply(self, mid, info, w, h):
         kb = self.kb()

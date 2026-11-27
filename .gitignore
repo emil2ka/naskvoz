@@ -9,3 +9,8 @@ closed_run/
 blender/out/
 # документ кейса от организаторов не публикуем
 data/Case_KSM_Steklo_dengi_klient.pdf
+# репетиция и сдача: прошлые прогоны, распакованные наборы, папка для Google Диска
+closed_run_*/
+closed_input_*/
+rehearsal/
+submit/

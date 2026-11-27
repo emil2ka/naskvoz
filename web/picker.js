@@ -6,6 +6,7 @@ import * as THREE from 'three';
 import { HDRLoader } from './vendor/three/addons/loaders/HDRLoader.js';
 import { GLTFLoader } from './vendor/three/addons/loaders/GLTFLoader.js';
 import { money, clamp, easeOut, easeInOut, reduced, loadBackdrop, frameCamera } from './stage.js';
+import { getJSON } from './api.js';
 
 const TRIM = 5, KERF = 3, KEEP = 150;           // мм: отступ от края, ширина реза, меньше этого — в отход
 const SHEET = [3210, 2250];                      // новый лист
@@ -41,17 +42,19 @@ export function cutPlan(L, W, w, h, temp) {
   return best;
 }
 
-// Подходящие остатки, лучшие (меньше отхода) первыми. Строка склада: [id, материал, L, W, дефект, стеллаж, ячейка, возраст].
-export function candidates(rows, mats, req) {
+// Подходящие остатки: сначала свободные (не обещанные заказам в раскрое), среди них — меньше отхода.
+// Кусок, который выбрал помощник (req.id), — первым. Строка склада: [id, материал, L, W, дефект, стеллаж, ячейка, возраст].
+export function candidates(rows, mats, req, reserved = new Map()) {
   const temp = mats[req.mat].temp, premium = req.mat === 'mirror-4';
   const out = [];
   for (const r of rows) {
     if (r[1] !== req.mat || (premium && r[4])) continue;
     if (temp && !((Math.abs(req.w - r[2]) <= 2 && Math.abs(req.h - r[3]) <= 2) || (Math.abs(req.w - r[3]) <= 2 && Math.abs(req.h - r[2]) <= 2))) continue;
     const plan = cutPlan(r[2], r[3], req.w, req.h, temp);
-    if (plan) out.push({ row: r, plan, waste: 1 - (req.w * req.h) / (r[2] * r[3]) });
+    if (plan) out.push({ row: r, plan, waste: 1 - (req.w * req.h) / (r[2] * r[3]), reserved: reserved.get(r[0]) || null });
   }
-  out.sort((a, b) => a.row[2] * a.row[3] - b.row[2] * b.row[3]);
+  const rank = (c) => (c.row[0] === req.id ? 0 : c.reserved ? 2 : 1);
+  out.sort((a, b) => rank(a) - rank(b) || a.row[2] * a.row[3] - b.row[2] * b.row[3]);
   return out.slice(0, 12);
 }
 
@@ -363,7 +366,7 @@ export function createPicker({ st, app, mats, short, onTake }) {
     }
     const r = it.row;
     return `<button type="button" class="card-pick${i === current ? ' on' : ''}" data-i="${i}">
-      <span class="cp-top"><b>${r[0]}</b>${i === 0 ? '<span class="cp-best">лучший</span>' : ''}${r[4] ? `<span class="cp-warn" title="скол">${ic('triangle-alert')}</span>` : ''}</span>
+      <span class="cp-top"><b>${r[0]}</b>${i === 0 && !it.reserved ? '<span class="cp-best">лучший</span>' : ''}${r[4] ? `<span class="cp-warn" title="скол">${ic('triangle-alert')}</span>` : ''}${it.reserved ? `<span class="cp-warn" title="обещан заказу ${it.reserved.join(', ')}">${ic('lock')}</span>` : ''}</span>
       <span class="cp-row">${ic('ruler')}${r[2]}×${r[3]}</span>
       <span class="cp-row">${ic('map-pin')}${r[5]}·${r[6]}<span class="sep"></span>${ic('recycle')}${Math.round(it.waste * 100)}%</span></button>`;
   }
@@ -392,9 +395,21 @@ export function createPicker({ st, app, mats, short, onTake }) {
     fx.glint.material.opacity = 0;
   }
 
+  // куски, обещанные заказам в последнем раскрое: id -> номера заказов
+  let reservedAt = 0, reserved = new Map();
+  async function loadReserved() {
+    if (Date.now() - reservedAt < 15000) return reserved;
+    const cut = await getJSON('cutting').catch(() => null);
+    if (cut && cut.remnants) {
+      reserved = new Map(cut.remnants.filter((r) => r.parts && r.parts.length).map((r) => [r.id, [...new Set(r.parts.map((p) => p.order))]]));
+      reservedAt = Date.now();
+    }
+    return reserved;
+  }
+
   async function openFor(request) {
     req = request;
-    const list = candidates(app.stock(), mats, req);
+    const list = candidates(app.stock(), mats, req, await loadReserved());
     items = [...list, { newSheet: true, row: ['NEW', req.mat, SHEET[0], SHEET[1]], waste: 1 - (req.w * req.h) / (SHEET[0] * SHEET[1]) }];
     current = 0; busy = false; stopAll();
     $('pick-req').textContent = short[req.mat] + ' · ' + req.w + '×' + req.h;
