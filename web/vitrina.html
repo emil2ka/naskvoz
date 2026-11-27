@@ -5,9 +5,19 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Витрина остатков</title>
 <link rel="stylesheet" href="styles.css">
+<link rel="stylesheet" href="vitrina.css">
 <script type="importmap">{"imports":{"three":"./vendor/three/three.module.js"}}</script>
 </head>
 <body>
+<script src="icons.js"></script>
+<!-- пиктограммы изделий в стиле Lucide: 24 × 24, линия 2 px, скругления -->
+<svg xmlns="http://www.w3.org/2000/svg" style="display:none" aria-hidden="true">
+  <symbol id="p-mirror" viewBox="0 0 24 24"><rect x="5" y="2" width="14" height="20" rx="3"/><path d="m9 10 4-4"/><path d="m9 15 6-6"/></symbol>
+  <symbol id="p-shelf" viewBox="0 0 24 24"><path d="M3 3v18"/><path d="M3 12h18"/><path d="m3 17 5-5"/><rect x="10" y="5" width="3.5" height="7" rx="1"/><circle cx="17.5" cy="10" r="2"/></symbol>
+  <symbol id="p-top" viewBox="0 0 24 24"><rect x="2" y="6" width="20" height="3" rx="1"/><path d="M5 9v11"/><path d="M19 9v11"/><path d="M5 13h14"/></symbol>
+  <symbol id="p-insert" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="2"/><rect x="6.5" y="6.5" width="11" height="11" rx="1"/><path d="m9.5 12.5 3-3"/></symbol>
+  <symbol id="p-wall" viewBox="0 0 24 24"><rect x="5" y="2" width="14" height="16" rx="1.5"/><path d="M8 18v4"/><path d="M16 18v4"/><path d="M5.5 22h5"/><path d="M13.5 22h5"/></symbol>
+</svg>
 <div id="stage" class="vitrina">
   <canvas id="gl" aria-label="Изделие из стекла на стене в настоящем размере рядом с силуэтом человека"></canvas>
   <svg id="dims" aria-hidden="true">
@@ -19,41 +29,47 @@
   <header class="bar glass" data-glass="bar">
     <a class="word" href="index.html">Насквозь</a>
     <div class="bar-title">Витрина остатков</div>
-    <div class="who" data-glass="ghost">для клиента</div>
+    <div class="who" data-glass="ghost" role="img" aria-label="Экран клиента" title="Экран клиента"><svg class="ic" aria-hidden="true"><use href="#i-user"/></svg></div>
   </header>
 
-  <aside class="panel left glass" data-glass="pane">
-    <section class="block">
-      <h2 class="h">Что вам нужно?</h2>
-      <div class="chips" id="products" role="group" aria-label="Изделие"></div>
+  <aside class="panel left glass" data-glass="pane" data-scroll>
+    <section class="block pickers">
+      <h2 class="sr">Что вам нужно</h2>
+      <div class="kinds" id="products" role="group" aria-label="Изделие"></div>
       <div class="field">
-        <span class="cap">Стекло</span>
-        <div class="chips small" id="materials" role="group" aria-label="Стекло"></div>
+        <div class="fh"><svg class="ic" aria-hidden="true"><use href="#i-layers"/></svg><span class="sr">Стекло:</span><b id="mat-name"></b></div>
+        <div class="swatches" id="materials" role="group" aria-label="Стекло"></div>
       </div>
       <div class="field">
-        <label for="w"><span id="w-name">Ширина</span> <b id="w-val"></b></label>
+        <label class="fh" for="w"><svg class="ic" aria-hidden="true"><use id="w-ic" href="#i-move-horizontal"/></svg><span id="w-name">Ширина</span><b id="w-val"></b></label>
         <input type="range" id="w" step="10">
       </div>
       <div class="field">
-        <label for="h"><span id="h-name">Высота</span> <b id="h-val"></b></label>
+        <label class="fh" for="h"><svg class="ic" aria-hidden="true"><use id="h-ic" href="#i-move-vertical"/></svg><span id="h-name">Высота</span><b id="h-val"></b></label>
         <input type="range" id="h" step="10">
       </div>
     </section>
   </aside>
 
-  <aside class="panel glass" data-glass="pane" aria-live="polite">
-    <section class="block">
-      <h2 class="h">Три предложения</h2>
+  <aside class="panel right glass" data-glass="pane" data-scroll aria-live="polite">
+    <section class="block deal">
+      <h2 class="sr">Три предложения</h2>
       <div class="offers" id="offers" role="radiogroup" aria-label="Предложения"></div>
-      <p class="note" id="hardware"></p>
-      <div class="total" data-glass="accent" data-tint="lime"><span>Итого</span> <b id="total">—</b></div>
-      <button type="button" class="btn lime wide" id="send" data-glass="accent" data-tint="lime">Отправить менеджеру</button>
-      <p class="note center" id="send-note">Цена предварительная, подтвердит менеджер</p>
+      <ul class="hw" id="hardware" aria-label="Фурнитура"></ul>
+      <div class="checkout" id="checkout">
+        <div class="total" data-glass="accent" data-tint="lime"><span>Итого</span><b id="total">—</b></div>
+        <button type="button" class="btn lime wide send" id="send" data-glass="accent" data-tint="lime">
+          <svg class="ic" aria-hidden="true"><use id="send-ic" href="#i-send"/></svg>
+          <span class="full" id="send-full">Отправить менеджеру</span><span class="short" id="send-short" aria-hidden="true">Отправить</span>
+        </button>
+      </div>
+      <p class="note center hint"><svg class="ic" aria-hidden="true"><use href="#i-info"/></svg>Цену подтвердит менеджер</p>
     </section>
   </aside>
 
   <div class="loader" id="loader">Открываю витрину…</div>
 </div>
+<script src="layout.js"></script>
 <script type="module" src="vitrina.js"></script>
 </body>
 </html>

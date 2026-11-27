@@ -1,0 +1,103 @@
+/* Витрина клиента: подключается после styles.css и сама задаёт всё, что есть только на витрине,
+   чтобы правки общих стилей её не задевали. Меньше слов, больше значков: изделие — чип с пиктограммой,
+   стекло — кружок-образец с толщиной, предложение — заголовок, цена и строка значков.
+   Под WebGL-стеклом (.lg) фон элементов с data-glass рисует liquid.js, а их CSS-фон обнуляется. */
+
+/* ---------- шапка ---------- */
+.vitrina .bar { left: 16px; right: 16px; width: auto; padding: 8px 8px 8px 22px; }
+.vitrina .bar-title { flex: 1; min-width: 0; text-align: center; font-size: 19px; font-weight: 650; letter-spacing: -0.02em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.vitrina .who { flex: none; display: grid; place-items: center; width: 44px; height: 44px; padding: 0; border-radius: 50%; background: rgba(255, 255, 255, 0.62); border: 1px solid rgba(255, 255, 255, 0.9); color: var(--ink); }
+.vitrina .who .ic { width: 20px; height: 20px; }
+
+/* ---------- панели: выбор слева, предложения справа, обе высотой по содержимому ---------- */
+.vitrina .panel { top: var(--top); bottom: auto; max-height: calc(100% - var(--top) - 16px); border-radius: 34px; padding: 4px 18px; gap: 0; display: block; }
+.vitrina .panel.left { left: 16px; right: auto; width: min(350px, calc(100% - 32px)); }
+.vitrina .panel.right { right: 16px; left: auto; width: min(390px, calc(100% - 32px)); }
+.vitrina .block { display: flex; flex-direction: column; gap: 16px; padding: 16px 0; }
+.vitrina .field { display: flex; flex-direction: column; gap: 6px; }
+
+/* заголовок поля: значок, слово, значение справа */
+.fh { display: flex; align-items: center; gap: 8px; min-height: 24px; font-size: 15px; color: var(--muted); }
+.fh .ic { color: var(--ink); width: 19px; height: 19px; }
+.fh b { margin-left: auto; color: var(--ink); font-size: 17px; font-weight: 650; letter-spacing: -0.01em; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.fh .sr + b { margin-left: 0; }
+
+/* изделие: чип с пиктограммой и коротким словом */
+.kinds { display: flex; flex-wrap: wrap; gap: 6px; }
+.vchip { display: inline-flex; align-items: center; gap: 6px; min-height: 42px; padding: 0 13px 0 10px; border: 0; border-radius: 999px; background: rgba(255, 255, 255, 0.6); font-size: 15px; font-weight: 500; letter-spacing: -0.01em; cursor: pointer; }
+.vchip.on { background: var(--lime); font-weight: 600; }
+.vchip .ic { width: 20px; height: 20px; }
+
+/* стекло: кружки-образцы, в кружке толщина в мм */
+.swatches { display: flex; flex-wrap: wrap; gap: 8px; }
+.sw { width: 46px; height: 46px; padding: 0; border: 0; border-radius: 50%; display: grid; place-items: center; background: rgba(255, 255, 255, 0.6); cursor: pointer; }
+.sw.on { background: var(--lime); }
+.sw i { width: 32px; height: 32px; border-radius: 50%; display: grid; place-items: center; background: var(--c); color: var(--ink); font-style: normal; font-size: 13.5px; font-weight: 700; font-variant-numeric: tabular-nums;
+  box-shadow: inset 0 0 0 1px rgba(13, 18, 23, 0.13), inset 0 1px 1px rgba(255, 255, 255, 0.7); }
+
+/* ползунки размера */
+.vitrina input[type="range"] { -webkit-appearance: none; appearance: none; width: 100%; height: 30px; margin: 0; background: transparent; cursor: pointer; }
+.vitrina input[type="range"]::-webkit-slider-runnable-track { height: 8px; border-radius: 8px; background: linear-gradient(to right, var(--lime-deep) var(--fill, 50%), rgba(13, 18, 23, 0.14) var(--fill, 50%)); }
+.vitrina input[type="range"]::-webkit-slider-thumb { -webkit-appearance: none; width: 28px; height: 28px; margin-top: -10px; border-radius: 50%; background: #fff; border: 1px solid rgba(13, 18, 23, 0.1); box-shadow: 0 4px 12px rgba(20, 40, 60, 0.28); }
+.vitrina input[type="range"]::-moz-range-track { height: 8px; border-radius: 8px; background: rgba(13, 18, 23, 0.14); }
+.vitrina input[type="range"]::-moz-range-progress { height: 8px; border-radius: 8px; background: var(--lime-deep); }
+.vitrina input[type="range"]::-moz-range-thumb { width: 26px; height: 26px; border-radius: 50%; background: #fff; border: 1px solid rgba(13, 18, 23, 0.1); }
+
+/* ---------- предложения ---------- */
+.vitrina .offers { display: flex; flex-direction: column; gap: 8px; }
+.vitrina .offer { display: flex; flex-direction: column; align-items: stretch; gap: 8px; width: 100%; min-height: 0; text-align: left; border: 0; border-radius: 22px; background: rgba(255, 255, 255, 0.6); padding: 12px 14px 12px 16px; cursor: pointer; }
+.vitrina .offer.on { background: var(--lime); }
+.vitrina .offer.none { opacity: 0.55; cursor: default; }
+.offer-top { display: flex; align-items: baseline; gap: 10px; }
+.offer-top b { flex: 1; min-width: 0; font-size: 17px; font-weight: 650; letter-spacing: -0.015em; }
+.vitrina .offer-price { font-size: 20px; font-weight: 700; letter-spacing: -0.02em; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.offer.none .offer-price { color: var(--muted); }
+.bds { display: flex; flex-wrap: wrap; gap: 5px; }
+.bd { display: inline-flex; align-items: center; gap: 4px; height: 26px; padding: 0 9px 0 7px; border-radius: 999px; background: rgba(13, 18, 23, 0.06); font-size: 13.5px; font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.bd .ic { width: 15px; height: 15px; }
+.bd.only { width: 26px; padding: 0; justify-content: center; }
+.bd.sale { gap: 1px; padding: 0 7px 0 9px; background: var(--ink); color: var(--lime); }
+.bd.sale .ic { width: 13px; height: 13px; stroke-width: 2.6; }
+.bd.warn { background: #ffe0c8; color: #7a3300; }
+.bd.muted { background: transparent; padding-left: 0; color: var(--muted); font-weight: 500; }
+.offer.on .bd:not(.sale):not(.warn) { background: rgba(13, 18, 23, 0.08); }
+
+/* фурнитура: значок, слово, цена */
+.hw { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 6px; }
+.hw li { display: inline-flex; align-items: center; gap: 6px; min-height: 34px; padding: 0 12px 0 10px; border-radius: 999px; background: rgba(255, 255, 255, 0.5); border: 1px solid rgba(255, 255, 255, 0.85); font-size: 14px; color: var(--muted); white-space: nowrap; }
+.hw li .ic { width: 17px; height: 17px; color: var(--ink); }
+.hw li i { font-style: normal; font-weight: 600; color: var(--ink); }
+.hw li b { color: var(--ink); font-weight: 650; font-variant-numeric: tabular-nums; }
+.hw li.none { background: transparent; border-color: transparent; padding-left: 2px; }
+
+/* итог — крупная цифра, под ним кнопка */
+.checkout { display: flex; flex-direction: column; gap: 10px; }
+.vitrina .total { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 8px 20px; border-radius: 24px; background: linear-gradient(160deg, var(--lime), #dff78f); }
+.vitrina .total span { font-size: 15px; font-weight: 600; color: #33420f; }
+.vitrina .total b { font-size: 40px; line-height: 1.1; font-weight: 700; letter-spacing: -0.04em; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.send { display: flex; align-items: center; justify-content: center; gap: 10px; }
+.send .ic { width: 20px; height: 20px; }
+.send .short { display: none; }
+.hint { margin: 0; display: flex; align-items: center; justify-content: center; gap: 6px; font-size: 13.5px; color: var(--muted); }
+.hint .ic { width: 15px; height: 15px; }
+
+/* размерные линии у изделия */
+#dims { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+#dims line { stroke: var(--ink); stroke-width: 1.5; }
+.dim { position: absolute; left: 0; top: 0; font-size: 15.5px; font-weight: 650; background: rgba(255, 255, 255, 0.85); border-radius: 8px; padding: 1px 7px; white-space: nowrap; pointer-events: none; will-change: transform; }
+
+/* ---------- телефон: одна панель внизу, итог с кнопкой прилипают к её низу ---------- */
+@media (max-width: 980px) {
+  .vitrina .bar { top: 12px; left: 12px; right: 12px; padding: 7px 7px 7px 16px; gap: 10px; }
+  .vitrina .bar-title { font-size: 16px; }
+  .vitrina .panel.left { top: 46%; bottom: 12px; left: 12px; right: 12px; width: auto; max-height: none; border-radius: 28px; padding: 0 16px; }
+  .vitrina .deal { padding-bottom: 12px; }
+  .vitrina .checkout { position: sticky; bottom: 0; z-index: 1; flex-direction: row; align-items: stretch; gap: 8px; margin: 0 -16px; padding: 10px; border-top: 1px solid rgba(255, 255, 255, 0.85);
+    background: rgba(244, 248, 249, 0.82); -webkit-backdrop-filter: blur(18px) saturate(1.5); backdrop-filter: blur(18px) saturate(1.5); }
+  .vitrina .checkout .total { flex: 1; min-width: 0; flex-direction: column; align-items: flex-start; justify-content: center; gap: 0; padding: 5px 16px; border-radius: 20px; }
+  .vitrina .checkout .total span { font-size: 12.5px; }
+  .vitrina .checkout .total b { font-size: 26px; }
+  .vitrina .checkout .send { width: auto; flex: none; min-height: 56px; padding: 0 18px; border-radius: 20px; }
+  .send .full { display: none; }
+  .send .short { display: inline; }
+}

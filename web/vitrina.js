@@ -9,13 +9,43 @@ const el = (tag, props = {}, ...kids) => { const n = Object.assign(document.crea
 const LIME = 0xc8f25a;
 
 const { materials: MATS, free: FREE, products: PRODUCTS } = (await getJSON('vitrina')) || (await fetch('data/vitrina.json').then((r) => r.json()));
-const SHORT = { 'clear-4': 'прозрачное 4 мм', 'clear-6': 'прозрачное 6 мм', 'clear-8': 'прозрачное 8 мм', 'grey-8': 'серое 8 мм', 'bronze-8': 'бронза 8 мм', 'mirror-4': 'зеркало 4 мм', 'temp-4': 'калёное 4 мм', 'temp-6': 'калёное 6 мм' };
+const SHORT = { 'clear-4': 'Прозрачное 4 мм', 'clear-6': 'Прозрачное 6 мм', 'clear-8': 'Прозрачное 8 мм', 'grey-8': 'Серое 8 мм', 'bronze-8': 'Бронза 8 мм', 'mirror-4': 'Зеркало 4 мм', 'temp-4': 'Калёное 4 мм', 'temp-6': 'Калёное 6 мм' };
+// Образец стекла в кружке: цвет и цвет цифры толщины.
+const SWATCH = {
+  'clear-4': ['linear-gradient(140deg, #f7fffb, #dcf3ea)'], 'clear-6': ['linear-gradient(140deg, #f2fff9, #cdeee1)'], 'clear-8': ['linear-gradient(140deg, #ecfff6, #bce8d6)'],
+  'grey-8': ['linear-gradient(140deg, #8c97a1, #5d6873)', '#fff'], 'bronze-8': ['linear-gradient(140deg, #d2a676, #a2733f)', '#fff'],
+  'mirror-4': ['linear-gradient(135deg, #fbfcfd, #b8c2c9 52%, #eef2f4)'], 'temp-4': ['linear-gradient(140deg, #f4fbff, #d4e7f2)'], 'temp-6': ['linear-gradient(140deg, #eef8ff, #c6def0)'],
+};
+const KIND = { mirror: 'Зеркало', shelf: 'Полка', top: 'Стол', insert: 'Вставка', wall: 'Перегородка' };   // короткие слова на чипах
+const HW_ICON = { 'подвес': 'pin', 'силикон': 'droplet', 'полкодержатели': 'bolt', 'петли': 'door-open' };
+const HW_WORD = { 'полкодержатели': 'держатели' };
 const FLAT = { shelf: true, top: true };                 // изделие лежит: второй размер — глубина
+
+// Значок из спрайта: icons.js (i-…) или пиктограммы изделий в vitrina.html (p-…).
+const SVG = 'http://www.w3.org/2000/svg';
+function icon(id, cls = 'ic') {
+  const s = document.createElementNS(SVG, 'svg'); s.setAttribute('class', cls); s.setAttribute('aria-hidden', 'true');
+  const u = document.createElementNS(SVG, 'use'); u.setAttribute('href', '#' + id); s.append(u);
+  return s;
+}
+
+// На телефоне блок предложений переезжает в панель выбора: одна панель внизу, изделие над ней,
+// а итог с кнопкой прилипает к низу этой панели. Делается до первого кадра (экран закрыт заставкой), поэтому ничего не прыгает.
+(function arrangePanels() {
+  const mq = matchMedia('(max-width: 980px)');
+  const left = document.querySelector('.panel.left'), right = document.querySelector('.panel.right');
+  const block = right.querySelector('.block'), checkout = $('checkout'), hint = block.querySelector('.hint');
+  const arrange = () => {
+    if (mq.matches) { left.append(block, checkout); right.hidden = true; }
+    else { right.append(block); block.insertBefore(checkout, hint); right.hidden = false; }
+  };
+  mq.addEventListener('change', arrange); arrange();
+})();
 
 const st = await createStage({
   canvas: $('gl'), stage: $('stage'), sceneUrl: 'assets/show.json',
   focus: ({ S, THREE }) => new THREE.Vector3().fromArray(S.wall.pos).add(new THREE.Vector3(0, 1.2, 0)),
-  place: (W) => (W > 980 ? { ax: (368 + (W - 430)) / 2 / W, ay: 0.55 } : { ax: 0.5, ay: 0.3 }),
+  place: (W, H) => (W > 980 ? { ax: (368 + (W - 430)) / 2 / W, ay: 0.55 } : { ax: 0.5, ay: ((parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--top')) || 80) / H + 0.46) / 2 + 0.07, zoom: 1.45 }),
 });
 const { THREE, S, scene } = st;
 
@@ -124,8 +154,14 @@ function build(type, mat, wmm, hmm) {
 const a = {}, b = {}, v = new THREE.Vector3();
 const toScreen = (p, o) => st.project(v.copy(p).applyMatrix4(root.matrixWorld), o);
 st.onFrame(() => {
+  // размерные линии не заходят на стеклянные панели: их HTML лежит поверх стекла, нарисованного на холсте
+  const panels = [...document.querySelectorAll('.panel, .bar')].filter((p) => !p.hidden).map((p) => p.getBoundingClientRect());
+  const covered = (x, y) => panels.some((r) => x > r.left - 6 && x < r.right + 6 && y > r.top - 6 && y < r.bottom + 6);
   for (const k of ['w', 'h']) {
     toScreen(dims[k][0], a); toScreen(dims[k][1], b);
+    const off = covered(a.x, a.y) || covered(b.x, b.y);
+    $('dim-' + k + '-line').style.visibility = off ? 'hidden' : '';
+    $('dim-' + k).style.visibility = off ? 'hidden' : '';
     const line = $('dim-' + k + '-line');
     line.setAttribute('x1', a.x); line.setAttribute('y1', a.y); line.setAttribute('x2', b.x); line.setAttribute('y2', b.y);
     const tag = $('dim-' + k); tag.hidden = false;
@@ -154,44 +190,70 @@ function offers() {
       if (!less || loss < less.loss || (loss === less.loss && r.price < less.r.price)) less = { r, d: d2, cw, ch, loss };
     }
   }
-  const off = (price) => (price < exactPrice ? '−' + Math.round(100 * (1 - price / exactPrice)) + ' %' : '');
-  const cm = (mm) => { const c = Math.ceil(mm / 10); return c + ' см'; };
-  const list = [{ key: 'exact', title: 'Точно в размер', cap: 'новое стекло ' + w + '×' + h, price: exactPrice, w, h, badge: '' }];
+  // Каждое предложение — заголовок, цена и одна строка значков: [иконка, текст, вид, подпись для чтения с экрана].
+  const flat = FLAT[state.type];
+  const size = (x, y) => ['i-ruler', x + '×' + y, '', 'размер ' + x + ' на ' + y + ' мм'];
+  const sale = (price) => (price < exactPrice ? [['i-percent', '−' + Math.round(100 * (1 - price / exactPrice)), 'sale', 'скидка ' + Math.round(100 * (1 - price / exactPrice)) + ' %', true]] : []);
+  const chip = (r) => (r.defect ? [['i-triangle-alert', 'скол', 'warn', 'со сколом']] : []);
+  const cm = (mm) => Math.ceil(mm / 10);
+  const list = [{ key: 'exact', title: 'Точно в размер', price: exactPrice, w, h, tags: [size(w, h)] }];
   list.push(ready
-    ? { key: 'ready', title: 'Готовый кусок', cap: ready.d[0] + '×' + ready.d[1] + ', уже на складе' + (ready.r.defect ? ', со сколом' : ''), price: ready.r.price, w: ready.d[0], h: ready.d[1], badge: off(ready.r.price), r: ready.r }
-    : { key: 'ready', title: 'Готовый кусок', cap: 'такого размера на складе нет', price: null });
+    ? { key: 'ready', title: 'Готовый кусок', price: ready.r.price, w: ready.d[0], h: ready.d[1], r: ready.r,
+      tags: [size(ready.d[0], ready.d[1]), ['i-warehouse', 'склад', '', 'уже на складе'], ...sale(ready.r.price), ...chip(ready.r)] }
+    : { key: 'ready', title: 'Готовый кусок', price: null, tags: [['i-circle-x', 'нет на складе', 'muted', 'такого размера на складе нет']] });
   if (less) {
-    const cut = [less.cw ? cm(less.cw) + ' по ' + (FLAT[state.type] ? 'длине' : 'ширине') : '', less.ch ? cm(less.ch) + ' по ' + (FLAT[state.type] ? 'глубине' : 'высоте') : ''].filter(Boolean).join(' и ');
-    list.push({ key: 'less', title: 'Чуть меньше', cap: less.d[0] + '×' + less.d[1] + ', уберите ' + cut + (less.r.defect ? ', со сколом' : ''), price: less.r.price, w: less.d[0], h: less.d[1], badge: off(less.r.price), r: less.r });
-  } else list.push({ key: 'less', title: 'Чуть меньше', cap: 'подходящего куска поменьше нет', price: null });
+    const cuts = [];
+    if (less.cw) cuts.push(['i-move-horizontal', '−' + cm(less.cw) + ' см', '', 'на ' + cm(less.cw) + ' см ' + (flat ? 'короче' : 'уже')]);
+    if (less.ch) cuts.push([flat ? 'i-move-diagonal' : 'i-move-vertical', '−' + cm(less.ch) + ' см', '', 'на ' + cm(less.ch) + ' см ' + (flat ? 'мельче' : 'ниже')]);
+    list.push({ key: 'less', title: 'Чуть меньше', price: less.r.price, w: less.d[0], h: less.d[1], r: less.r,
+      tags: [size(less.d[0], less.d[1]), ...cuts, ...sale(less.r.price), ...chip(less.r)] });
+  } else list.push({ key: 'less', title: 'Чуть меньше', price: null, tags: [['i-circle-x', 'нет на складе', 'muted', 'подходящего куска поменьше нет']] });
   return list;
 }
+
+const tag = ([id, text, kind, label, after]) => {
+  const t = el('span', { className: 'bd' + (kind ? ' ' + kind : '') });
+  if (!text) { t.title = label; t.setAttribute('role', 'img'); t.setAttribute('aria-label', label); }
+  else t.setAttribute('aria-hidden', 'true');
+  const i = icon(id), s = text ? el('span', { textContent: text }) : null;
+  if (after) t.append(s, i); else t.append(i, ...(s ? [s] : []));
+  return t;
+};
 
 let current = [];
 function render(animate = true) {
   const p = PRODUCTS[state.type];
   current = offers();
   if (!current.find((o) => o.key === state.pick && o.price != null)) state.pick = 'exact';
-  const box = $('offers');
-  box.replaceChildren(...current.map((o) => {
+  $('offers').replaceChildren(...current.map((o) => {
     const on = o.key === state.pick, none = o.price == null;
     const btn = el('button', { type: 'button', className: 'offer' + (on ? ' on' : '') + (none ? ' none' : ''), disabled: none },
-      el('span', { className: 'offer-text' }, el('b', { textContent: o.title }), el('span', { textContent: o.cap })),
-      el('span', { className: 'offer-price', textContent: none ? '—' : money(o.price) }),
-      ...(o.badge ? [el('span', { className: 'offer-badge', textContent: o.badge })] : []));
+      el('span', { className: 'offer-top' }, el('b', { textContent: o.title }), el('span', { className: 'offer-price', textContent: none ? '—' : money(o.price) })),
+      el('span', { className: 'bds' }, ...o.tags.map(tag)));
     btn.setAttribute('role', 'radio'); btn.setAttribute('aria-checked', String(on));
+    btn.setAttribute('aria-label', [o.title, none ? '' : money(o.price), ...o.tags.map((x) => x[3])].filter(Boolean).join(', '));
     btn.dataset.glass = on ? 'accent' : 'ghost'; if (on) btn.dataset.tint = 'lime';
     btn.addEventListener('click', () => { state.pick = o.key; state.sent = false; render(); });
     return btn;
   }));
   const sel = current.find((o) => o.key === state.pick);
   const hw = p.hardware, hwSum = hw.reduce((s, x) => s + x.price * x.qty, 0);
-  $('hardware').textContent = hw.length ? 'Фурнитура: ' + hw.map((x) => x.short + ' ' + (x.qty > 1 ? x.qty + ' × ' : '') + money(x.price)).join(', ') : 'Фурнитуру для этого изделия подберёт менеджер';
+  $('hardware').replaceChildren(...(hw.length
+    ? hw.map((x) => {
+      const li = el('li', { title: x.name }, icon('i-' + (HW_ICON[x.short] || 'wrench')), el('span', { textContent: HW_WORD[x.short] || x.short }));
+      if (x.qty > 1) li.append(el('i', { textContent: '×' + x.qty }));
+      li.append(el('b', { textContent: money(x.price * x.qty) }));
+      return li;
+    })
+    : [el('li', { className: 'none' }, icon('i-wrench'), el('span', { textContent: 'фурнитуру подберёт менеджер' }))]));
   $('total').textContent = money(sel.price + hwSum);
-  $('send').textContent = state.sent ? 'Заявка у менеджера' : 'Отправить менеджеру';
-  $('send').classList.toggle('done', state.sent);
-  $('send').dataset.tint = state.sent ? 'ink' : 'lime'; $('send').dataset.glass = state.sent ? 'solid' : 'accent';
-  $('send-note').textContent = state.sent ? 'Менеджер увидит её на своём экране и подтвердит цену' : 'Цена предварительная, подтвердит менеджер';
+  const send = $('send');
+  send.classList.toggle('done', state.sent);
+  send.dataset.tint = state.sent ? 'ink' : 'lime'; send.dataset.glass = state.sent ? 'solid' : 'accent';
+  $('send-ic').setAttribute('href', state.sent ? '#i-circle-check' : '#i-send');
+  $('send-full').textContent = state.sent ? 'Заявка у менеджера' : 'Отправить менеджеру';
+  $('send-short').textContent = state.sent ? 'У менеджера' : 'Отправить';
+  send.setAttribute('aria-label', $('send-full').textContent);
   morph(sel.w, sel.h, animate);
 }
 
@@ -207,11 +269,13 @@ function morph(w, h, animate) {
 
 /* ------------------------------------------------------------------ управление */
 
-function chips(box, items, active, onPick) {
-  box.replaceChildren(...items.map(([key, title]) => {
-    const c = el('button', { type: 'button', className: 'pick' + (key === active ? ' on' : ''), textContent: title });
-    c.dataset.glass = key === active ? 'accent' : 'ghost'; if (key === active) c.dataset.tint = 'lime';
-    c.setAttribute('aria-pressed', String(key === active));
+// items: [ключ, подпись для чтения с экрана, ...содержимое кнопки]
+function chips(box, cls, items, active, onPick) {
+  box.replaceChildren(...items.map(([key, label, ...kids]) => {
+    const on = key === active;
+    const c = el('button', { type: 'button', className: cls + (on ? ' on' : ''), title: label }, ...kids);
+    c.dataset.glass = on ? 'accent' : 'ghost'; if (on) c.dataset.tint = 'lime';
+    c.setAttribute('aria-pressed', String(on)); c.setAttribute('aria-label', label);
     c.addEventListener('click', () => onPick(key));
     return c;
   }));
@@ -234,14 +298,21 @@ function seed() {
 
 function controls() {
   const p = PRODUCTS[state.type];
-  chips($('products'), Object.entries(PRODUCTS).map(([k, x]) => [k, x.title]), state.type, (k) => {
+  chips($('products'), 'vchip kind',Object.entries(PRODUCTS).map(([k, x]) => [k, x.title, icon('p-' + k), el('span', { textContent: KIND[k] || x.title })]), state.type, (k) => {
     const n = PRODUCTS[k];
     Object.assign(state, { type: k, mat: n.mats[0], w: n.w[2], h: n.h[2], pick: 'exact', sent: false });
     seed(); controls(); render(false);
   });
-  chips($('materials'), p.mats.map((m) => [m, SHORT[m]]), state.mat, (m) => { state.mat = m; state.sent = false; state.pick = 'exact'; seed(); controls(); render(false); });
-  $('w-name').textContent = FLAT[state.type] ? 'Длина' : 'Ширина';
-  $('h-name').textContent = FLAT[state.type] ? 'Глубина' : 'Высота';
+  chips($('materials'), 'sw', p.mats.map((m) => {
+    const [bg, ink] = SWATCH[m] || SWATCH['clear-4'];
+    const dot = el('i', { textContent: MATS[m].thick }); dot.style.setProperty('--c', bg); if (ink) dot.style.color = ink;
+    return [m, SHORT[m] || MATS[m].name, dot];
+  }), state.mat, (m) => { state.mat = m; state.sent = false; state.pick = 'exact'; seed(); controls(); render(false); });
+  $('mat-name').textContent = SHORT[state.mat] || MATS[state.mat].name;
+  const flat = FLAT[state.type];
+  $('w-name').textContent = flat ? 'Длина' : 'Ширина';
+  $('h-name').textContent = flat ? 'Глубина' : 'Высота';
+  $('h-ic').setAttribute('href', flat ? '#i-move-diagonal' : '#i-move-vertical');
   setRange('w', p.w, state.w); setRange('h', p.h, state.h);
   $('w-val').textContent = state.w + ' мм'; $('h-val').textContent = state.h + ' мм';
 }

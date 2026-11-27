@@ -2,7 +2,8 @@
 // «Запрос»: менеджер пишет, что просит клиент, — подходящий кусок со склада слетает со стеллажа на стол резки.
 // Остальные разделы (склад, раскрой, клиенты, менеджеры, прогон) — в sections.js, поверх той же сцены.
 import { createStage, money, clamp, easeInOut, easeOut, reduced } from './stage.js';
-import { getJSON } from './api.js';
+import { getJSON, post } from './api.js';
+import { createPicker } from './picker.js';
 import { initSections } from './sections.js';
 
 const $ = (id) => document.getElementById(id);
@@ -131,8 +132,10 @@ for (const r of S.racks) {
 }
 
 const panes = new Map();       // id остатка -> лист в сцене
+// Стеллажи A–E заполнены, и сервер кладёт новые обрезки на F. В цехе F нет — такой лист встаёт на самый свободный стеллаж.
+const roomiest = () => Object.values(racks).reduce((a, b) => (a.count[1] + a.count[-1] <= b.count[1] + b.count[-1] ? a : b));
 function addPane(r) {
-  const rack = racks[r[5]]; if (!rack) return null;
+  const rack = racks[r[5]] || roomiest();
   const mat = r[1], f = r[6] <= 20 ? 1 : -1;                    // f = 1: сторона, обращённая к камере
   const T = MATS[mat].thick / 1000 * 2, L = r[2] / 1000, W = r[3] / 1000;
   const off = rack.next[f]; rack.next[f] = off + T + 0.004;
@@ -288,6 +291,8 @@ function select(rec, req, instant) {
 /* ------------------------------------------------------------------ панель «Запрос» */
 
 const elPrice = $('price'), elSaving = $('saving'), elReply = $('reply');
+const ic = (n) => `<svg class="ic" aria-hidden="true"><use href="#i-${n}"/></svg>`;
+const chip = (icon, text, cls = '') => `<span class="chip-s ${cls}">${ic(icon)}${text}</span>`;
 let shownPrice = 0, priceTween = null;
 function countTo(el, to) {
   const from = shownPrice; shownPrice = to;
@@ -296,45 +301,38 @@ function countTo(el, to) {
   priceTween = st.tweenGlass(0.7, (k) => { el.textContent = money(from + (to - from) * k); }, () => { priceTween = null; });
 }
 
-function describe(req, rec) {
-  const list = $('remind-list'), avatars = $('avatars');
-  if (!req) {
-    elPrice.textContent = '—'; shownPrice = 0;
-    elSaving.textContent = 'Не понял размер. Напишите, например: серое 8 мм, 500×500.';
-    elReply.textContent = ''; $('copy').hidden = true;
-    return;
-  }
+// Итог подбора: цена, откуда кусок, что ушло на склад, ответ клиенту, кому напомнить.
+function describe(req, { rec = null, keep = [] } = {}) {
+  $('empty-req').hidden = true; $('req-result').hidden = false;
   const m = MATS[req.mat], price = req.w * req.h / 1e6 * m.price;
   countTo(elPrice, price);
-  elSaving.textContent = rec
-    ? 'Экономия стекла ' + money(price) + ' · новый лист не режем'
-    : 'Подходящего остатка нет · режем новый лист';
+  elSaving.innerHTML = rec ? ic('recycle') + 'экономия ' + money(price) : ic('package') + 'режем новый лист';
+  $('facts').innerHTML = [
+    chip('layers', SHORT[req.mat] + ' · ' + req.w + '×' + req.h),
+    rec ? chip('map-pin', rec[0] + ' · ' + rec[5] + '·' + rec[6]) : '',
+    ...keep.map((k) => chip('warehouse', k[2] + '×' + k[3] + ' → ' + k[5] + '·' + k[6], 'good')),
+  ].join('');
   elReply.replaceChildren('Здравствуйте! ' + m.name + ', ' + req.w + '×' + req.h + ' мм: предварительно ', Object.assign(document.createElement('b'), { textContent: money(price) }), '. Окончательную стоимость подтвердит менеджер.');
-  $('copy').hidden = false;
   const people = remindFor(req.mat);
-  $('remind-title').textContent = 'Напомнить ' + people.length + ' клиентам';
-  avatars.replaceChildren(...people.map((c) => Object.assign(document.createElement('i'), { textContent: (c.type || '?')[0].toUpperCase() })));
-  list.replaceChildren(...people.map((c) => {
-    const li = document.createElement('li');
-    li.append(Object.assign(document.createElement('b'), { textContent: c.id + ' · ' + c.type }),
-      Object.assign(document.createElement('span'), { textContent: c.reason || (c.past + ' заявок · ' + (c.complaint ? 'была жалоба' : 'без жалоб') + ' · контакт ' + c.days + ' дн. назад') }));
-    return li;
-  }));
+  $('remind-title').textContent = 'Напомнить · ' + people.length;
+  $('avatars').replaceChildren(...people.map((c) => Object.assign(document.createElement('i'), { textContent: (c.type || '?')[0].toUpperCase() })));
+  $('remind-list').innerHTML = people.map((c) => `<li><b>${c.id} · ${c.type}</b><div class="facts">${chip('file-spreadsheet', c.past + ' заявок')}${c.complaint ? chip('triangle-alert', 'жалоба') : chip('check', 'без жалоб')}${chip('clock', c.days + ' дн.')}</div></li>`).join('');
 }
 
+// Запрос из раздела «Склад» или с витрины: кусок известен, он летит со стеллажа на стол (без подбора).
 function run(text, instant, forceId) {
   const req = parse(text);
-  let rec = req ? findRemnant(req) : null;
-  if (req && forceId) { const r = STOCK.find((x) => x[0] === forceId); if (r) { rec = r; req.whole = true; } }
-  select(req ? rec : null, req, instant);
-  describe(req, rec);
+  if (!req) return;
+  let rec = findRemnant(req);
+  if (forceId) { const r = STOCK.find((x) => x[0] === forceId); if (r) { rec = r; req.whole = true; } }
+  select(rec, req, instant);
+  describe(req, { rec });
 }
 
-$('ask').addEventListener('submit', (e) => { e.preventDefault(); sections.show('request'); run($('q').value, false); });
 $('copy').addEventListener('click', async (e) => {
   const b = e.currentTarget;
-  try { await navigator.clipboard.writeText(elReply.textContent); b.textContent = 'Скопировано'; } catch { b.textContent = 'Выделите текст и скопируйте'; }
-  setTimeout(() => { b.textContent = 'Скопировать ответ'; }, 1600);
+  try { await navigator.clipboard.writeText(elReply.textContent); toast('Ответ скопирован', 2000); } catch { toast('Не удалось скопировать: выделите текст вручную', 3000); }
+  b.blur();
 });
 $('remind-toggle').addEventListener('click', (e) => {
   const open = $('remind-list').hidden;
@@ -350,12 +348,11 @@ const toast = (text, ms = 6000) => {
 function incoming(raw) {
   let r; try { r = JSON.parse(raw); } catch { return; }
   if (!r || !MATS[r.mat] || Date.now() - r.at > 10 * 60 * 1000) return;
-  sections.show('request');
+  picker.close(); sections.show('request');
   $('q').value = SHORT[r.mat] + ', ' + r.w + '×' + r.h;
   run($('q').value, false, r.remnant);
   countTo(elPrice, r.price);
-  elSaving.textContent = 'Заявка с витрины · ' + r.offer.toLowerCase() + ' · с фурнитурой ' + r.total;
-  elReply.replaceChildren('Здравствуйте! Вашу заявку получили: ' + r.product.toLowerCase() + ', ' + r.w + '×' + r.h + ' мм. Предварительно ', Object.assign(document.createElement('b'), { textContent: money(r.price) }), '. Окончательную стоимость подтвердит менеджер.');
+  elSaving.innerHTML = ic('store') + 'заявка с витрины · ' + r.total;
   toast('Заявка с витрины: ' + r.product.toLowerCase() + ' ' + r.w + '×' + r.h, 7000);
 }
 addEventListener('storage', (e) => { if (e.key === 'naskvoz:request' && e.newValue) incoming(e.newValue); });
@@ -367,15 +364,26 @@ function shelfMoney() {
 }
 shelfMoney();
 
-/* ------------------------------------------------------------------ склад меняется из раздела «Склад» */
+/* ------------------------------------------------------------------ склад меняется */
+
+// Свободная ячейка для обрезка, если сервер не запущен (без сервера склад меняется только на экране).
+function localRemnant(mat, L, W, defect) {
+  const used = new Set(STOCK.filter((r) => panes.has(r[0])).map((r) => r[5] + r[6]));
+  let rack = 'A', cell = 1;
+  outer: for (const rk of ['A', 'B', 'C', 'D', 'E']) for (let c = 1; c <= 40; c++) if (!used.has(rk + c)) { rack = rk; cell = c; break outer; }
+  const n = Math.max(...STOCK.map((r) => parseInt(String(r[0]).slice(1), 10) || 0)) + 1;
+  return ['R' + String(n).padStart(3, '0'), mat, L, W, defect, rack, cell, 0];
+}
 
 const app = {
   materials: MATS, short: SHORT,
   stock: () => STOCK.filter((r) => panes.has(r[0])),
   toast,
   setRequestVisible(on) {
+    const appearing = on && !requestVisible;
     requestVisible = on;
     $('panel').hidden = !on; $('shelf').hidden = !on;
+    if (appearing) { st.fadeIn($('panel')); st.fadeIn($('shelf')); }
     callout.hidden = !on || !current; partTag.hidden = !on || !part.visible;
   },
   // новый остаток опускается на стеллаж сверху
@@ -400,25 +408,65 @@ const app = {
   },
   focusRemnant(id) {
     const r = STOCK.find((x) => x[0] === id); if (!r) return;
-    sections.show('request');
+    picker.close(); sections.show('request');
     $('q').value = SHORT[r[1]] + ', ' + (r[2] - 10) + '×' + (r[3] - 10);
     run($('q').value, false, id);
   },
+  pickClosed() { app.setRequestVisible(true); },
 };
 
+// Менеджер взял кусок: он списывается со склада, обрезки ложатся на стеллажи новыми остатками.
+async function onTake({ req, item }) {
+  const rec = item.newSheet ? null : item.row;
+  const keep = [];
+  if (rec) {
+    try { await post('stock/remove', { id: rec[0] }); } catch { /* без сервера — только на экране */ }
+    app.removeRemnant(rec[0]);
+    for (const k of item.plan.keep) {
+      let row;
+      try { const x = (await post('stock/add', { material: req.mat, L: k.L, W: k.W, defect: rec[4] })).remnant; row = [x.id, x.material, x.L, x.W, x.defect, x.rack, x.cell, x.age || 0]; }
+      catch { row = localRemnant(req.mat, k.L, k.W, rec[4]); }
+      keep.push(row);
+    }
+    keep.forEach((row, i) => setTimeout(() => app.addRemnant(row), reduced ? 0 : 450 + i * 380));
+    if (sections.forget) sections.forget();
+    toast(rec[0] + ' взят' + (keep.length ? ' · обрезки на склад: ' + keep.map((r) => r[5] + '·' + r[6]).join(', ') : ''), 6000);
+  }
+  describe(req, { rec, keep });
+}
+
 st.onFrame(() => {
-  const pin = (el, v, shift) => {
+  // подпись привязана к точке сцены, но не уходит за край экрана и на панель
+  const pin = (el, v, ax, ay) => {
     if (el.hidden) return;
-    const s = st.project(v);
-    el.style.transform = `translate(${s.x.toFixed(1)}px, ${s.y.toFixed(1)}px) translate(${shift})`;
+    const s = st.project(v), w = el.offsetWidth, h = el.offsetHeight;
+    const x = clamp(s.x - ax * w, 8, st.size.w - w - 8);
+    let bottom = st.size.h - 8;
+    const pr = $('panel').hidden ? null : $('panel').getBoundingClientRect();
+    if (pr && x + w > pr.left && x < pr.right) bottom = Math.min(bottom, pr.top - 8);
+    const y = clamp(s.y - ay * h, 8, bottom - h);
+    el.style.transform = `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px)`;
   };
-  pin(callout, slotTop, '-12%, -108%');
-  pin(partTag, part.position, '-50%, -50%');
+  pin(callout, slotTop, 0.12, 1.08);
+  pin(partTag, part.position, 0.5, 0.5);
 });
 
 const sections = initSections({ st, app });
+const picker = createPicker({ st, app, mats: MATS, short: SHORT, onTake });
+picker.prefetch();
+// вкладка во время подбора: подбор закрывается, раздел открывается как обычно
+$('tabs').addEventListener('click', (e) => { if (picker.isOpen && e.target.closest('.tab')) picker.close(); }, true);
 
-// Вступление: стекло встаёт на стеллажи волной, потом сразу показывается первый запрос.
+// «Подобрать»: все подходящие куски лентой и живой стол резки.
+function pick() {
+  const req = parse($('q').value);
+  if (!req) { toast('Напишите материал и размер, например: зеркало 600×400', 4000); $('q').focus(); return; }
+  sections.show('request'); restore();
+  picker.open(req);
+}
+$('ask').addEventListener('submit', (e) => { e.preventDefault(); $('q').blur(); pick(); });
+
+// Вступление: стекло встаёт на стеллажи волной, потом сразу открывается подбор для примера из строки.
 function intro() {
   const order = Object.keys(racks);
   const jobs = [...panes.values()].map((p) => ({ p, at: order.indexOf(p.rec[5]) * 0.16 + ((p.rec[6] - 1) % 20) * 0.022 + (p.f < 0 ? 0.1 : 0) }));
@@ -431,8 +479,8 @@ function intro() {
       j.p.mesh.visible = v > 0;
       j.p.mesh.position.y = j.p.home.y + (1 - easeOut(v)) * 0.45;
     }
-  }, () => run($('q').value, false), (k) => k);
+  }, pick, (k) => k);
 }
 
 $('loader').classList.add('off');
-if (reduced) run($('q').value, true); else intro();
+if (reduced) pick(); else intro();

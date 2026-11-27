@@ -9,37 +9,13 @@ export const easeInOut = (k) => (k < 0.5 ? 4 * k * k * k : 1 - Math.pow(-2 * k +
 export const easeOut = (k) => 1 - Math.pow(1 - k, 3);
 // Пружина с лёгким перелётом — так двигается стекло в iOS.
 export const spring = (k) => 1 - Math.exp(-6.5 * k) * Math.cos(9.5 * k) * (1 - k);
-export const money = (n) => String(Math.round(n)).replace(/\B(?=(\d{3})+(?!\d))/g, ' ') + ' ₸';
+// разряды и знак тенге через неразрывный пробел: сумма не разрывается между строками
+export const money = (n) => String(Math.round(n)).replace(/\B(?=(\d{3})+(?!\d))/g, '\u00a0') + '\u00a0₸';
 export const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
 
-// place(W, H) -> { ax, ay }: куда на экране поставить точку кадра focus (в долях кадра).
-export async function createStage({ canvas, stage, sceneUrl, focus, place }) {
-  const S = await fetch(sceneUrl).then((r) => r.json());
-  const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
-  renderer.toneMapping = THREE.NeutralToneMapping;
-  renderer.shadowMap.enabled = true;
-  renderer.shadowMap.type = THREE.PCFShadowMap;
-  renderer.shadowMap.autoUpdate = false;
-  renderer.shadowMap.needsUpdate = true;
-  renderer.transmissionResolutionScale = 0.75;
-
-  const scene = new THREE.Scene();
-  scene.environmentIntensity = 1.25;
-  const camera = new THREE.PerspectiveCamera(S.camera.vfov, S.camera.aspect, 0.3, 150);
-  new THREE.Matrix4().fromArray(S.camera.matrix).decompose(camera.position, camera.quaternion, camera.scale);
-  camera.updateMatrixWorld();
-  if (typeof focus === 'function') {                      // точка сцены -> доли кадра, пока камера показывает весь кадр
-    const p = focus({ S, THREE }).clone().project(camera);
-    focus = { x: p.x * 0.5 + 0.5, y: -p.y * 0.5 + 0.5 };
-  }
-
-  let dirty = true, glassDirty = true;
-  const invalidate = () => { dirty = true; };
-  const invalidateGlass = () => { glassDirty = true; };
-  const tweens = [];
-  const tween = (dur, step, done, ease = easeInOut, glassOnly = false) => { const t = { t: 0, dur, step, done, ease, glassOnly }; tweens.push(t); return t; };
-  const tweenGlass = (dur, step, done, ease = easeOut) => tween(dur, step, done, ease, true);
-
+// Кадр из Blender с глубиной: полноэкранный треугольник пишет цвет и глубину кадра,
+// живые объекты той же камерой прячутся за нарисованными. frame() кадрирует под экран (cover) и приближает.
+export async function loadBackdrop(S, camera) {
   const loader = new THREE.TextureLoader();
   const [tColor, tDepth] = await Promise.all([loader.loadAsync('assets/' + S.image), loader.loadAsync('assets/' + S.depth)]);
   tColor.colorSpace = THREE.SRGBColorSpace; tColor.generateMipmaps = false; tColor.minFilter = THREE.LinearFilter;
@@ -52,7 +28,7 @@ export async function createStage({ canvas, stage, sceneUrl, focus, place }) {
   };
   const geo = new THREE.BufferGeometry();
   geo.setAttribute('position', new THREE.Float32BufferAttribute([-1, -1, 0, 3, -1, 0, -1, 3, 0], 3));
-  const backdrop = new THREE.Mesh(geo, new THREE.ShaderMaterial({
+  const mesh = new THREE.Mesh(geo, new THREE.ShaderMaterial({
     uniforms: u,
     vertexShader: 'varying vec2 vS; void main(){ vS = position.xy * 0.5 + 0.5; gl_Position = vec4(position.xy, 1.0, 1.0); }',
     fragmentShader: `
@@ -70,8 +46,52 @@ export async function createStage({ canvas, stage, sceneUrl, focus, place }) {
       }`,
     depthFunc: THREE.AlwaysDepth,
   }));
-  backdrop.frustumCulled = false; backdrop.renderOrder = -1000;
-  scene.add(backdrop);
+  mesh.frustumCulled = false; mesh.renderOrder = -1000;
+  // ax, ay — куда на экране поставить точку focus (доли кадра); zoom > 1 приближает (на узком экране иначе не сдвинуть по высоте)
+  function frame(W, H, focus, { ax, ay, zoom = 1 }) {
+    const k = Math.max(W / S.width, H / S.height) * zoom, dw = S.width * k, dh = S.height * k;
+    const offX = clamp(ax * W - focus.x * dw, W - dw, 0), offY = clamp(ay * H - focus.y * dh, H - dh, 0);
+    camera.setViewOffset(dw, dh, -offX, -offY, W, H);
+    u.uU.value.set(-offX / dw, W / dw);
+    u.uV.value.set(1 - (-offY + H) / dh, H / dh);
+  }
+  return { mesh, u, frame, dispose() { tColor.dispose(); tDepth.dispose(); geo.dispose(); mesh.material.dispose(); } };
+}
+
+// Камера кадра Blender и доля кадра, куда попадает точка сцены (пока камера показывает весь кадр).
+export function frameCamera(S, near = 0.3, far = 150) {
+  const camera = new THREE.PerspectiveCamera(S.camera.vfov, S.camera.aspect, near, far);
+  new THREE.Matrix4().fromArray(S.camera.matrix).decompose(camera.position, camera.quaternion, camera.scale);
+  camera.updateMatrixWorld();
+  const toFrame = (v) => { const p = v.clone().project(camera); return { x: p.x * 0.5 + 0.5, y: -p.y * 0.5 + 0.5 }; };
+  return { camera, toFrame };
+}
+
+// place(W, H) -> { ax, ay }: куда на экране поставить точку кадра focus (в долях кадра).
+export async function createStage({ canvas, stage, sceneUrl, focus, place }) {
+  const S = await fetch(sceneUrl).then((r) => r.json());
+  const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
+  renderer.toneMapping = THREE.NeutralToneMapping;
+  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.type = THREE.PCFShadowMap;
+  renderer.shadowMap.autoUpdate = false;
+  renderer.shadowMap.needsUpdate = true;
+  renderer.transmissionResolutionScale = 0.75;
+
+  const scene = new THREE.Scene();
+  scene.environmentIntensity = 1.25;
+  const { camera, toFrame } = frameCamera(S);
+  if (typeof focus === 'function') focus = toFrame(focus({ S, THREE }));
+
+  let dirty = true, glassDirty = true;
+  const invalidate = () => { dirty = true; };
+  const invalidateGlass = () => { glassDirty = true; };
+  const tweens = [];
+  const tween = (dur, step, done, ease = easeInOut, glassOnly = false) => { const t = { t: 0, dur, step, done, ease, glassOnly }; tweens.push(t); return t; };
+  const tweenGlass = (dur, step, done, ease = easeOut) => tween(dur, step, done, ease, true);
+
+  const backdrop = await loadBackdrop(S, camera);
+  scene.add(backdrop.mesh);
 
   new HDRLoader().load('assets/' + S.env, (hdr) => {
     hdr.mapping = THREE.EquirectangularReflectionMapping;
@@ -113,7 +133,15 @@ export async function createStage({ canvas, stage, sceneUrl, focus, place }) {
     const watch = () => stage.querySelectorAll('[data-glass]').forEach((el) => { if (!el._watched) { el._watched = true; ro.observe(el); } });
     watch();
     new MutationObserver(() => { watch(); invalidateGlass(); }).observe(stage, { subtree: true, childList: true, attributes: true, attributeFilter: ['hidden', 'class', 'data-glass', 'data-tint', 'data-alpha', 'aria-pressed', 'aria-checked', 'aria-expanded'] });
-    stage.addEventListener('scroll', invalidateGlass, true);
+    // Прокрутка: WebGL-стекло отстаёт от текста на кадр, а Firefox может не перерисовать его после прокрутки.
+    // Поэтому пока что-то листается, всё стекло CSS (класс lg-scroll), и через 160 мс после последней прокрутки — снова WebGL.
+    let scrollTimer = 0;
+    addEventListener('scroll', () => {
+      if (!glass.paused) { glass.paused = true; document.documentElement.classList.add('lg-scroll'); }
+      invalidateGlass();
+      clearTimeout(scrollTimer);
+      scrollTimer = setTimeout(() => { glass.paused = false; document.documentElement.classList.remove('lg-scroll'); invalidateGlass(); }, 160);
+    }, { capture: true, passive: true });
     // свет на кромках чуть следует за курсором, как блики на iPhone при наклоне
     const base = new THREE.Vector2(-0.66, -0.75);
     stage.addEventListener('pointermove', (e) => {
@@ -139,19 +167,41 @@ export async function createStage({ canvas, stage, sceneUrl, focus, place }) {
     });
   }
 
+  // Другой экран на том же холсте (подбор: стол резки). Жидкое стекло тогда преломляет его, а не цех.
+  // Смена экранов — наплыв: снимок прежнего кадра гаснет поверх нового (только прозрачность).
+  let view = null;
+  const snap = { rt: null, k: 0, tw: null, scene: new THREE.Scene(), cam: new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1),
+    mat: new THREE.MeshBasicMaterial({ transparent: true, depthTest: false, depthWrite: false, toneMapped: false }) };
+  snap.scene.add(new THREE.Mesh(new THREE.PlaneGeometry(2, 2), snap.mat));
+  const shown = () => view || { scene, camera };
+  function setView(next, dur = 0.32) {
+    next = next || null;
+    if (next === view) return;
+    if (dur > 0 && !reduced) {
+      const px = renderer.getDrawingBufferSize(new THREE.Vector2());
+      if (!snap.rt || snap.rt.width !== px.x || snap.rt.height !== px.y) { if (snap.rt) snap.rt.dispose(); snap.rt = new THREE.WebGLRenderTarget(px.x, px.y); }
+      const cur = shown();
+      renderer.setRenderTarget(snap.rt); renderer.render(cur.scene, cur.camera); renderer.setRenderTarget(null);
+      snap.mat.map = snap.rt.texture; snap.mat.needsUpdate = true;
+      if (snap.tw) { const i = tweens.indexOf(snap.tw); if (i >= 0) tweens.splice(i, 1); }
+      snap.k = 1;
+      snap.tw = tween(dur, (k) => { snap.k = 1 - k; }, () => { snap.k = 0; snap.tw = null; }, easeOut);
+    }
+    view = next;
+    if (view && view.layout) view.layout(size.w, size.h);
+    renderer.shadowMap.needsUpdate = true;
+    invalidate(); invalidateGlass();
+  }
+
   const size = { w: 1, h: 1 };
   const tmp = new THREE.Vector3();
   function layout() {
     const W = stage.clientWidth || 1, H = stage.clientHeight || 1;
-    const k = Math.max(W / S.width, H / S.height), dw = S.width * k, dh = S.height * k;
-    const { ax, ay } = place(W, H);
-    const offX = clamp(ax * W - focus.x * dw, W - dw, 0), offY = clamp(ay * H - focus.y * dh, H - dh, 0);
     size.w = W; size.h = H;
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2, 2880 / W));
     renderer.setSize(W, H, false);
-    camera.setViewOffset(dw, dh, -offX, -offY, W, H);
-    u.uU.value.set(-offX / dw, W / dw);
-    u.uV.value.set(1 - (-offY + H) / dh, H / dh);
+    backdrop.frame(W, H, focus, place(W, H));
+    if (view && view.layout) view.layout(W, H);
     if (glass) glass.resize(W, H);
     invalidate();
   }
@@ -176,9 +226,14 @@ export async function createStage({ canvas, stage, sceneUrl, focus, place }) {
       }
     }
     if (dirty) {
-      for (const fn of frameHooks) fn();
+      if (!view) for (const fn of frameHooks) fn();
+      const v = shown();
       renderer.setRenderTarget(null);
-      renderer.render(scene, camera);
+      renderer.render(v.scene, v.camera);
+      if (snap.k > 0) {
+        snap.mat.opacity = snap.k;
+        renderer.autoClear = false; renderer.render(snap.scene, snap.cam); renderer.autoClear = true;
+      }
     }
     if (glass && (dirty || glassDirty)) glass.draw(dirty);
     dirty = false; glassDirty = false;
@@ -188,5 +243,16 @@ export async function createStage({ canvas, stage, sceneUrl, focus, place }) {
   // Для проверки без окна: прокрутить сцену на n кадров по 50 мс.
   window.__naskvoz = { step(n = 1) { for (let i = 0; i < n; i++) { dirty = true; tick(last + 50); } return tweens.length; } };
 
-  return { THREE, S, renderer, scene, camera, size, sun, sunDir, aimSun, catcher, invalidate, invalidateGlass, tween, tweenGlass, tweens, project, onFrame: (fn) => frameHooks.push(fn), glass };
+  // Появление экрана: только прозрачность. Текст проявляется CSS-анимацией, стекло на холсте — той же длительностью.
+  // Уход — мгновенный (элемент просто прячется), поэтому старое и новое не видны одновременно.
+  function fadeIn(el) {
+    if (!el) return;
+    el.classList.remove('page-in'); void el.offsetWidth; el.classList.add('page-in');
+    if (el._ft) { const i = tweens.indexOf(el._ft); if (i >= 0) tweens.splice(i, 1); }
+    if (reduced) { el._fade = null; invalidateGlass(); return; }
+    el._fade = 0;
+    el._ft = tweenGlass(0.2, (k) => { el._fade = k; }, () => { el._fade = null; el._ft = null; }, easeOut);
+  }
+
+  return { THREE, S, renderer, scene, camera, size, sun, sunDir, aimSun, catcher, invalidate, invalidateGlass, tween, tweenGlass, tweens, project, onFrame: (fn) => frameHooks.push(fn), glass, fadeIn, setView, get view() { return view; } };
 }

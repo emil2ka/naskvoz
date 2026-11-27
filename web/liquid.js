@@ -3,6 +3,8 @@
 // Порт движка из нашего проекта SAPAR (sapar-design/liquid/engine.js) на three.js.
 // Элементы помечаются в разметке: data-glass="pane|sheet|bar|ghost|solid|accent|lens|clear",
 // data-tint="lime|ink|white", data-alpha="0.4". Сам HTML-элемент становится прозрачным, стекло рисует WebGL под ним.
+// Где WebGL-стекло отставало бы от текста, остаётся CSS-стекло (класс css-glass): внутри прокручиваемых областей
+// ([data-scroll], когда им есть что листать), внутри <dialog> и [popover], а пока идёт прокрутка — везде (paused).
 import * as THREE from 'three';
 
 const MAX = 20;
@@ -18,7 +20,7 @@ const GLASS = `
 #define MAX ${MAX}
 uniform sampler2D uS; uniform sampler2D uA; uniform sampler2D uB; uniform sampler2D uC;
 uniform vec2 uR; uniform int uN; uniform vec3 uTouch; uniform vec2 uLight;
-uniform vec4 uBox[MAX]; uniform vec4 uPar[MAX]; uniform vec4 uTint[MAX]; uniform vec4 uLook[MAX]; uniform vec4 uMore[MAX]; uniform vec4 uMul[MAX];
+uniform vec4 uBox[MAX]; uniform vec4 uPar[MAX]; uniform vec4 uTint[MAX]; uniform vec4 uLook[MAX]; uniform vec4 uMore[MAX]; uniform vec4 uMul[MAX]; uniform vec4 uFx[MAX];
 varying vec2 vS;
 vec3 pick(vec2 p, float b) {
   vec2 t = clamp(p / uR, 0.001, 0.999); t.y = 1.0 - t.y;
@@ -36,8 +38,9 @@ void main() {
   for (int i = 0; i < MAX; i++) {
     if (i >= uN) break;
     vec4 b = uBox[i]; float r = uPar[i].x, bez = uPar[i].y, dep = uPar[i].z, blur = uPar[i].w;
-    if (b.z < 1.0) continue;
-    float sh = uMore[i].x;
+    float fade = uFx[i].x;
+    if (b.z < 1.0 || fade < 0.002) continue;
+    float sh = uMore[i].x * fade;
     if (sh > 0.0) { float o = max(sdf(p - vec2(0.0, uMore[i].y), b, r), 0.0); c *= 1.0 - sh * exp(-o * o / (uMore[i].z * uMore[i].z)); }
     float d = sdf(p, b, r); if (d > 1.0) continue;
     float e = 0.5;
@@ -65,7 +68,7 @@ void main() {
     g -= soft * exp(-pow((d + 3.4) / 1.8, 2.0)) * 0.06 * (1.0 - sp);
     vec2 tp = p - uTouch.xy;
     g += uTouch.z * (0.2 * exp(-dot(tp, tp) / 5200.0) + line * 0.8 * exp(-dot(tp, tp) / 16000.0));
-    c = mix(c, g, smoothstep(0.55, -0.55, d));
+    c = mix(c, g, smoothstep(0.55, -0.55, d) * fade);
   }
   c += (fract(sin(dot(gl_FragCoord.xy, vec2(12.9898, 78.233))) * 43758.5453) - 0.5) / 255.0;
   gl_FragColor = vec4(c, 1.0);
@@ -108,11 +111,11 @@ export class LiquidGlass {
     this.glass = pass(GLASS, {
       uS: { value: null }, uA: { value: null }, uB: { value: null }, uC: { value: null },
       uR: { value: new THREE.Vector2(1, 1) }, uN: { value: 0 }, uTouch: { value: new THREE.Vector3() }, uLight: { value: new THREE.Vector2(-0.66, -0.75) },
-      uBox: arr(), uPar: arr(), uTint: arr(), uLook: arr(), uMore: arr(), uMul: arr(),
+      uBox: arr(), uPar: arr(), uTint: arr(), uLook: arr(), uMore: arr(), uMul: arr(), uFx: arr(),
     });
     this.light = this.glass.uniforms.uLight.value;
     this.touch = this.glass.uniforms.uTouch.value;
-    this.W = 0; this.H = 0; this.hasScene = false;
+    this.W = 0; this.H = 0; this.hasScene = false; this.paused = false;
   }
 
   resize(W, H) {
@@ -143,14 +146,22 @@ export class LiquidGlass {
 
   collect() {
     const panes = [], controls = [];
+    if (this.paused) return { panes, controls };          // идёт прокрутка: всё стекло сейчас CSS
     for (const el of this.root.querySelectorAll('[data-glass]')) {
       if (el.closest('[hidden]')) continue;
+      const sc = el.parentElement && el.parentElement.closest('[data-scroll]');
+      const css = !!el.closest('dialog, [popover]') || !!(sc && (sc.scrollHeight > sc.clientHeight + 1 || sc.scrollWidth > sc.clientWidth + 1));
+      if (el.classList.contains('css-glass') !== css) el.classList.toggle('css-glass', css);
+      if (css) continue;
+      let fade = 1;
+      for (let n = el; n && n !== this.root; n = n.parentElement) if (n._fade != null) fade *= n._fade;
       const rc = el.getBoundingClientRect();
       if (rc.width < 1 || rc.height < 1 || rc.bottom < 0 || rc.top > this.H) continue;
       const kind = el.dataset.glass, k = 1 + 0.07 * (el._press || 0);
       const box = [rc.left + rc.width * (1 - k) / 2, rc.top + rc.height * (1 - k) / 2, rc.width * k, rc.height * k];
       const radius = (parseFloat(el.dataset.radius || getComputedStyle(el).borderTopLeftRadius) || 0) * k;
       const g = shape(kind, box, radius, rgba(TINTS[el.dataset.tint] || TINTS.white), el.dataset.alpha ? +el.dataset.alpha : null);
+      g.fx = [fade, 0, 0, 0];
       (LAYER1.has(kind) ? panes : controls).push(g);
     }
     return { panes: panes.slice(0, MAX), controls: controls.slice(0, MAX) };
@@ -161,7 +172,7 @@ export class LiquidGlass {
     u.uN.value = list.length;
     list.forEach((g, i) => {
       u.uBox.value[i].fromArray(g.box); u.uPar.value[i].fromArray(g.par); u.uTint.value[i].fromArray(g.tint);
-      u.uLook.value[i].fromArray(g.look); u.uMore.value[i].fromArray(g.more); u.uMul.value[i].fromArray(g.mul);
+      u.uLook.value[i].fromArray(g.look); u.uMore.value[i].fromArray(g.more); u.uMul.value[i].fromArray(g.mul); u.uFx.value[i].fromArray(g.fx);
     });
   }
 
