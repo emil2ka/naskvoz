@@ -7,8 +7,9 @@
 ПАПКА/naskvoz          — адрес проекта: рабочее место менеджера, презентация /pitch/ и AI-менеджер
 ПАПКА/naskvoz-vitrina  — адрес для клиента: только витрина, открывается с корня адреса
 
-AI-менеджер на сайте — функции Vercel api/copilot.py и api/health.py (исходники в tools/site/), внутри тот же
-engine/copilot.py. Ключ Claude задаётся в проекте Vercel переменной ANTHROPIC_API_KEY (в файлы не попадает);
+AI-менеджер, QR для жюри и заявки с витрины на сайте — функции Vercel api/copilot.py, health.py, public.py,
+requests.py (исходники в tools/site/), внутри тот же engine/copilot.py. QR ведёт на адрес клиента, заявка оттуда
+приходит на экран менеджера на сайте. Ключ Claude задаётся в проекте Vercel переменной ANTHROPIC_API_KEY (в файлы не попадает);
 без ключа помощник на сайте пишет, что не подключён.
 
 Имя папки — имя проекта на Vercel, а значит и адрес: naskvoz.vercel.app, naskvoz-vitrina.vercel.app.
@@ -34,6 +35,12 @@ import api  # noqa: E402
 CLIENT_FILES = ['vitrina.html', 'vitrina.js', 'vitrina.css', 'styles.css', 'stage.js', 'liquid.js', 'api.js',
                 'layout.js', 'icons.js', 'favicon.svg']
 FUNCTIONS = {'api/*.py': {'maxDuration': 60, 'includeFiles': 'api/_lib/**'}}
+# витрина шлёт заявку на /api/request, экран менеджера забирает их с /api/requests — это одна функция (общая память);
+# QR открывается кнопкой: POST /api/public/start, как в программе
+MANAGER_REWRITES = [{'source': '/api/request', 'destination': '/api/requests'},
+                    {'source': '/api/public/:path*', 'destination': '/api/public'}]
+# адрес клиента без своих функций: заявку с телефона передаём на сайт менеджера
+CLIENT_REWRITES = [{'source': '/api/request', 'destination': 'https://naskvoz.vercel.app/api/requests'}]
 CACHE = {'headers': [{'source': '/(assets|vendor)/(.*)', 'headers': [{'key': 'Cache-Control', 'value': 'public, max-age=86400'}]}]}
 HEALTH = {'ok': True, 'static': True, 'copilot': {'model': 'claude-haiku-5-5', 'ready': False,
           'error': 'На сайте помощник не подключён: он работает в программе на компьютере (python3 run.py)'}}
@@ -80,7 +87,7 @@ def add_copilot(site):
     """Функции Vercel для AI-менеджера и всё, что нужно engine/copilot.py: движок, открытые данные, готовый раскрой."""
     fn, lib = os.path.join(site, 'api'), os.path.join(site, 'api', '_lib')
     os.makedirs(os.path.join(lib, 'cache'))
-    for name in ('copilot.py', 'health.py'):
+    for name in ('copilot.py', 'health.py', 'public.py', 'requests.py'):
         shutil.copy2(os.path.join(ROOT, 'tools', 'site', name), os.path.join(fn, name))
     shutil.copy2(os.path.join(ROOT, 'tools', 'site', 'naskvoz_site.py'), lib)
     shutil.copytree(os.path.join(ROOT, 'engine'), os.path.join(lib, 'engine'), ignore=shutil.ignore_patterns('__pycache__', '*.md'))
@@ -92,7 +99,7 @@ def add_copilot(site):
             shutil.copy2(os.path.join(cache, name), os.path.join(lib, 'cache', name))
     shutil.copy2(os.path.join(ROOT, 'requirements.txt'), site)
     with open(os.path.join(site, 'vercel.json'), 'w', encoding='utf-8') as f:
-        json.dump(dict(CACHE, functions=FUNCTIONS), f, ensure_ascii=False, indent=2)
+        json.dump(dict(CACHE, functions=FUNCTIONS, rewrites=MANAGER_REWRITES), f, ensure_ascii=False, indent=2)
 
 
 def main():
@@ -126,6 +133,8 @@ def main():
         if name.startswith('room_'):
             shutil.copy2(os.path.join(WEB, 'assets', name), os.path.join(site, 'assets', name))
     put_data(site, data, ['vitrina', 'health'])
+    with open(os.path.join(site, 'vercel.json'), 'w', encoding='utf-8') as f:
+        json.dump(dict(CACHE, rewrites=CLIENT_REWRITES), f, ensure_ascii=False, indent=2)
 
     for name in ('naskvoz', 'naskvoz-vitrina'):
         size = sum(os.path.getsize(os.path.join(dp, f)) for dp, _, fs in os.walk(os.path.join(out, name)) for f in fs)

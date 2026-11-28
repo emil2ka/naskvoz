@@ -648,7 +648,8 @@ function incoming(raw) {
   $('q').value = SHORT[r.mat] + ', ' + r.w + '×' + r.h;
   run($('q').value, false, r.remnant);
   countTo(elPrice, r.price);
-  elSaving.innerHTML = ic('store') + 'заявка с витрины · ' + r.total;
+  // сумма из заявки — текстом, не разметкой: заявку может прислать любой телефон
+  elSaving.innerHTML = ic('store'); elSaving.append('заявка с витрины · ' + r.total);
   // ответ клиенту — по той цене, которую он выбрал на витрине, а не по цене нового стекла
   elReply.replaceChildren('Здравствуйте! ' + r.product + ', ' + r.w + '×' + r.h + ' мм, ' + String(r.offer || 'готовый кусок со склада').toLowerCase() + ': ',
     Object.assign(document.createElement('b'), { textContent: money(r.price) }), '. Окончательную стоимость подтвердит менеджер.');
@@ -709,8 +710,8 @@ async function openQR() {
 }
 function closeQR() { $('qr').hidden = true; clearInterval(qrTimer); }
 $('qr-open').addEventListener('click', openQR);
-// сайт без сервера (демо на хостинге): публичной ссылки и QR там нет
-getJSON('health').then((h) => { if (!h || h.static) $('qr-open').hidden = true; });
+// На сайте (Vercel) QR есть, если сайт умеет принимать заявки (health.qr): он ведёт на адрес клиента.
+getJSON('health').then((h) => { if (!h || (h.static && !h.qr)) $('qr-open').hidden = true; });
 $('qr-close').addEventListener('click', closeQR);
 addEventListener('keydown', (e) => { if (e.key === 'Escape' && !$('qr').hidden) closeQR(); });
 

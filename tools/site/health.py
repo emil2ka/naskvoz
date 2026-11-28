@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""Vercel: GET /api/health — сайт без QR (static), а помощник готов, если в проекте задан ключ Claude."""
+"""Vercel: GET /api/health — сайт без сервера (static), но с QR и заявками (qr) и с помощником, если задан ключ Claude."""
 import json
 import os
 import sys
@@ -11,7 +11,7 @@ import naskvoz_site as site  # noqa: E402
 
 class handler(BaseHTTPRequestHandler):
     def do_GET(self):
-        out = json.dumps({'ok': True, 'static': True, 'copilot': site.status()}, ensure_ascii=False).encode('utf-8')
+        out = json.dumps({'ok': True, 'static': True, 'qr': True, 'copilot': site.status()}, ensure_ascii=False).encode('utf-8')
         self.send_response(200)
         self.send_header('Content-Type', 'application/json; charset=utf-8')
         self.send_header('Cache-Control', 'no-store')
