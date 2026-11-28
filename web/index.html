@@ -30,6 +30,7 @@
         <svg class="ic" aria-hidden="true"><use href="#i-scan-search"/></svg><span>Подобрать</span>
       </button>
     </form>
+    <button type="button" class="icon-btn qr-open" id="qr-open" data-glass="ghost" aria-label="QR для жюри: витрина на телефоне" title="QR для жюри"><svg class="ic" aria-hidden="true"><use href="#i-qr-code"/></svg></button>
   </header>
 
   <nav class="tabs glass" id="tabs" aria-label="Разделы" data-glass="bar">
@@ -114,6 +115,17 @@
     </div>
     <span class="month-plus" aria-hidden="true"></span><span class="month-plus" aria-hidden="true"></span><span class="month-plus" aria-hidden="true"></span>
     <span class="month-plus" aria-hidden="true"></span><span class="month-plus" aria-hidden="true"></span><span class="month-plus" aria-hidden="true"></span>
+  </section>
+
+  <section class="qr" id="qr" hidden aria-label="QR для жюри: витрина на телефоне">
+    <div class="qr-card" data-glass="pane">
+      <button type="button" class="icon-btn qr-close" id="qr-close" data-glass="ghost" aria-label="Закрыть"><svg class="ic" aria-hidden="true"><use href="#i-x"/></svg></button>
+      <span class="qr-cap"><svg class="ic" aria-hidden="true"><use href="#i-smartphone"/></svg>Наведите камеру</span>
+      <b class="qr-title">Вы — клиент</b>
+      <div class="qr-box" id="qr-box"></div>
+      <span class="qr-url" id="qr-url"></span>
+      <div class="facts qr-facts"><span class="chip-s good"><svg class="ic" aria-hidden="true"><use href="#i-store"/></svg><b id="qr-count">0</b>&nbsp;заявок с телефонов</span></div>
+    </div>
   </section>
 
   <section class="sheet glass" id="sheet" data-glass="sheet" data-scroll hidden aria-live="polite"></section>

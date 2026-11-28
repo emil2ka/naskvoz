@@ -316,8 +316,10 @@ function tick(loud) {
   } catch { /* без звука */ }
 }
 
+const hidePeek = () => { const p = document.querySelector('.cp-peek'); if (p) p.hidden = true; };
 async function playMonth(cut) {
   if (month) return;
+  hidePeek();
   cut = cut && cut.remnants ? cut : await getJSON('cutting');
   if (!cut || !cut.remnants) { toast('Нет раскроя: нужен сервер (python3 run.py)', 4000); return; }
   picker.close(); sections.show('request'); restore(); markMaterial(null);
@@ -636,17 +638,81 @@ const toast = (text, ms = 6000) => {
 };
 
 // Заявка с витрины клиента приходит через общее хранилище браузера: менеджер сразу видит кусок на складе.
+const handled = new Set();                       // одна заявка приходит и через сервер, и через хранилище
 function incoming(raw) {
   let r; try { r = JSON.parse(raw); } catch { return; }
   if (!r || !MATS[r.mat] || Date.now() - r.at > 10 * 60 * 1000) return;
+  if (r.id) { if (handled.has(r.id)) return; handled.add(r.id); }
+  if (!$('qr').hidden) closeQR();                  // жюри отправило заявку: показываем, как она пришла
   picker.close(); sections.show('request');
   $('q').value = SHORT[r.mat] + ', ' + r.w + '×' + r.h;
   run($('q').value, false, r.remnant);
   countTo(elPrice, r.price);
   elSaving.innerHTML = ic('store') + 'заявка с витрины · ' + r.total;
+  // ответ клиенту — по той цене, которую он выбрал на витрине, а не по цене нового стекла
+  elReply.replaceChildren('Здравствуйте! ' + r.product + ', ' + r.w + '×' + r.h + ' мм, ' + String(r.offer || 'готовый кусок со склада').toLowerCase() + ': ',
+    Object.assign(document.createElement('b'), { textContent: money(r.price) }), '. Окончательную стоимость подтвердит менеджер.');
   toast('Заявка с витрины: ' + r.product.toLowerCase() + ' ' + r.w + '×' + r.h, 7000);
 }
 addEventListener('storage', (e) => { if (e.key === 'naskvoz:request' && e.newValue) incoming(e.newValue); });
+
+/* ------------------------------------------------------------------ QR для жюри */
+
+// Заявки с витрины через сервер: с чужих телефонов по QR и из любой вкладки. Старые при запуске не показываем.
+let reqAfter = null, phoneCount = 0;
+async function pollRequests() {
+  const res = await fetch('/api/requests?after=' + (reqAfter || 0), { cache: 'no-store' }).catch(() => null);
+  if (res && (res.status === 404 || res.status === 405)) return;          // сайт без сервера: заявкам с телефонов неоткуда прийти
+  const r = res && res.ok ? await res.json().catch(() => null) : null;
+  if (r && r.items) {
+    if (reqAfter === null) reqAfter = r.last;
+    else for (const it of r.items) {
+      reqAfter = Math.max(reqAfter, it.seq);
+      if (it.phone) { phoneCount++; $('qr-count').textContent = String(phoneCount); }
+      incoming(JSON.stringify({ ...it, at: Date.now() }));
+    }
+  }
+  setTimeout(pollRequests, document.hidden ? 5000 : 2000);
+}
+pollRequests();
+
+// Кнопка QR: сервер открывает публичную ссылку на витрину (cloudflared), экран показывает её QR-кодом.
+let qrTimer = 0;
+function showQR(s) {
+  const box = $('qr-box'), url = $('qr-url');
+  if (s && s.qr && s.url) {
+    if (box.dataset.url !== s.url) { box.innerHTML = s.qr; box.dataset.url = s.url; }
+    url.textContent = s.url.replace(/^https:\/\//, '');
+    url.classList.toggle('warn', s.reachable === false);
+    if (s.reachable === false) url.textContent += ' · отсюда не открывается, проверьте с телефона';
+    return;
+  }
+  box.dataset.url = '';
+  url.textContent = ''; url.classList.remove('warn');
+  box.innerHTML = s && s.state === 'error'
+    ? `<span class="qr-wait">${ic('triangle-alert')}${s.error || 'Ссылку открыть не получилось'}</span>`
+    : `<span class="qr-wait">${ic('smartphone')}Открываю ссылку для телефонов…<br>до 20 секунд</span>`;
+}
+async function openQR() {
+  picker.close(); hidePeek();
+  $('qr').hidden = false; st.fadeIn($('qr'));
+  let s = null;
+  try { s = await post('public/start', {}); } catch (e) { s = { state: 'error', error: e.message }; }
+  showQR(s);
+  clearInterval(qrTimer);
+  qrTimer = setInterval(async () => {
+    const x = await fetch('/api/public', { cache: 'no-store' }).then((y) => (y.ok ? y.json() : null)).catch(() => null);
+    if (!x) return;
+    showQR(x);
+    if (x.state === 'error' || (x.url && x.reachable !== null)) clearInterval(qrTimer);
+  }, 1000);
+}
+function closeQR() { $('qr').hidden = true; clearInterval(qrTimer); }
+$('qr-open').addEventListener('click', openQR);
+// сайт без сервера (демо на хостинге): публичной ссылки и QR там нет
+getJSON('health').then((h) => { if (!h || h.static) $('qr-open').hidden = true; });
+$('qr-close').addEventListener('click', closeQR);
+addEventListener('keydown', (e) => { if (e.key === 'Escape' && !$('qr').hidden) closeQR(); });
 
 function shelfMoney() {
   let total = 0;

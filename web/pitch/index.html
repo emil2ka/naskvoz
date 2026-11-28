@@ -1,0 +1,212 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Насквозь — защита</title>
+<link rel="icon" href="../favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="pitch.css">
+<script src="closed.js"></script>
+</head>
+<body>
+<!--ICONS: Lucide (ISC), взяты из web/icons.js-->
+<svg xmlns="http://www.w3.org/2000/svg" style="display:none" aria-hidden="true"><symbol id="i-scan-search" viewBox="0 0 24 24"><path d="M3 7V5a2 2 0 0 1 2-2h2"/><path d="M17 3h2a2 2 0 0 1 2 2v2"/><path d="M21 17v2a2 2 0 0 1-2 2h-2"/><path d="M7 21H5a2 2 0 0 1-2-2v-2"/><circle cx="12" cy="12" r="3"/><path d="m16 16-1.9-1.9"/></symbol><symbol id="i-warehouse" viewBox="0 0 24 24"><path d="M18 21V10a1 1 0 0 0-1-1H7a1 1 0 0 0-1 1v11"/><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V8a2 2 0 0 1 1.132-1.803l7.95-3.974a2 2 0 0 1 1.837 0l7.948 3.974A2 2 0 0 1 22 8z"/><path d="M6 13h12"/><path d="M6 17h12"/></symbol><symbol id="i-scissors" viewBox="0 0 24 24"><circle cx="6" cy="6" r="3"/><path d="M8.12 8.12 12 12"/><path d="M20 4 8.12 15.88"/><circle cx="6" cy="18" r="3"/><path d="M14.8 14.8 20 20"/></symbol><symbol id="i-users" viewBox="0 0 24 24"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><path d="M16 3.128a4 4 0 0 1 0 7.744"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><circle cx="9" cy="7" r="4"/></symbol><symbol id="i-chart-column" viewBox="0 0 24 24"><path d="M3 3v16a2 2 0 0 0 2 2h16"/><path d="M18 17V9"/><path d="M13 17V5"/><path d="M8 17v-3"/></symbol><symbol id="i-store" viewBox="0 0 24 24"><path d="M15 21v-5a1 1 0 0 0-1-1h-4a1 1 0 0 0-1 1v5"/><path d="M17.774 10.31a1.12 1.12 0 0 0-1.549 0 2.5 2.5 0 0 1-3.451 0 1.12 1.12 0 0 0-1.548 0 2.5 2.5 0 0 1-3.452 0 1.12 1.12 0 0 0-1.549 0 2.5 2.5 0 0 1-3.77-3.248l2.889-4.184A2 2 0 0 1 7 2h10a2 2 0 0 1 1.653.873l2.895 4.192a2.5 2.5 0 0 1-3.774 3.244"/><path d="M4 10.95V19a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8.05"/></symbol><symbol id="i-banknote" viewBox="0 0 24 24"><rect width="20" height="12" x="2" y="6" rx="2"/><circle cx="12" cy="12" r="2"/><path d="M6 12h.01M18 12h.01"/></symbol><symbol id="i-send" viewBox="0 0 24 24"><path d="M14.536 21.686a.5.5 0 0 0 .937-.024l6.5-19a.496.496 0 0 0-.635-.635l-19 6.5a.5.5 0 0 0-.024.937l7.93 3.18a2 2 0 0 1 1.112 1.11z"/><path d="m21.854 2.147-10.94 10.939"/></symbol><symbol id="i-sparkles" viewBox="0 0 24 24"><path d="M11.017 2.814a1 1 0 0 1 1.966 0l1.051 5.558a2 2 0 0 0 1.594 1.594l5.558 1.051a1 1 0 0 1 0 1.966l-5.558 1.051a2 2 0 0 0-1.594 1.594l-1.051 5.558a1 1 0 0 1-1.966 0l-1.051-5.558a2 2 0 0 0-1.594-1.594l-5.558-1.051a1 1 0 0 1 0-1.966l5.558-1.051a2 2 0 0 0 1.594-1.594z"/><path d="M20 2v4"/><path d="M22 4h-4"/><circle cx="4" cy="20" r="2"/></symbol><symbol id="i-check" viewBox="0 0 24 24"><path d="M20 6 9 17l-5-5"/></symbol><symbol id="i-circle-check" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="m16 9-5.5 5.5L8 12"/></symbol><symbol id="i-shield-check" viewBox="0 0 24 24"><path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"/><path d="m9 12 2 2 4-4"/></symbol><symbol id="i-calendar" viewBox="0 0 24 24"><path d="M8 2v3"/><path d="M16 2v3"/><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 9h18"/></symbol><symbol id="i-qr-code" viewBox="0 0 24 24"><rect width="5" height="5" x="3" y="3" rx="1"/><rect width="5" height="5" x="16" y="3" rx="1"/><rect width="5" height="5" x="3" y="16" rx="1"/><path d="M21 16h-3a2 2 0 0 0-2 2v3"/><path d="M21 21v.01"/><path d="M12 7v3a2 2 0 0 1-2 2H7"/><path d="M3 12h.01"/><path d="M12 3h.01"/><path d="M12 16v.01"/><path d="M16 12h1"/><path d="M21 12v.01"/><path d="M12 21v-1"/></symbol><symbol id="i-smartphone" viewBox="0 0 24 24"><rect width="14" height="20" x="5" y="2" rx="2" ry="2"/><path d="M12 18h.01"/></symbol><symbol id="i-play" viewBox="0 0 24 24"><path d="M5 5a2 2 0 0 1 3.008-1.728l11.997 6.998a2 2 0 0 1 .003 3.458l-12 7A2 2 0 0 1 5 19z"/></symbol><symbol id="i-recycle" viewBox="0 0 24 24"><path d="M7 19H4.815a1.83 1.83 0 0 1-1.57-.881 1.785 1.785 0 0 1-.004-1.784L7.196 9.5"/><path d="M11 19h8.203a1.83 1.83 0 0 0 1.556-.89 1.784 1.784 0 0 0 0-1.775l-1.226-2.12"/><path d="m14 16-3 3 3 3"/><path d="M8.293 13.596 7.196 9.5 3.1 10.598"/><path d="m9.344 5.811 1.093-1.892A1.83 1.83 0 0 1 11.985 3a1.784 1.784 0 0 1 1.546.888l3.943 6.843"/><path d="m13.378 9.633 4.096 1.098 1.097-4.096"/></symbol><symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/></symbol><symbol id="i-bell-ring" viewBox="0 0 24 24"><path d="M10.268 21a2 2 0 0 0 3.464 0"/><path d="M22 8c0-2.3-.8-4.3-2-6"/><path d="M3.262 15.326A1 1 0 0 0 4 17h16a1 1 0 0 0 .74-1.673C19.41 13.956 18 12.499 18 8A6 6 0 0 0 6 8c0 4.499-1.411 5.956-2.738 7.326"/><path d="M4 2C2.8 3.7 2 5.7 2 8"/></symbol><symbol id="i-badge-check" viewBox="0 0 24 24"><path d="M3.85 8.62a4 4 0 0 1 4.78-4.77 4 4 0 0 1 6.74 0 4 4 0 0 1 4.78 4.78 4 4 0 0 1 0 6.74 4 4 0 0 1-4.77 4.78 4 4 0 0 1-6.75 0 4 4 0 0 1-4.78-4.77 4 4 0 0 1 0-6.76Z"/><path d="m16 9-5.5 5.5L8 12"/></symbol><symbol id="i-arrow-right" viewBox="0 0 24 24"><path d="M5 12h14"/><path d="m12 5 7 7-7 7"/></symbol><symbol id="i-phone-call" viewBox="0 0 24 24"><path d="M13 2a9 9 0 0 1 9 9"/><path d="M13 6a5 5 0 0 1 5 5"/><path d="M13.832 16.568a1 1 0 0 0 1.213-.303l.355-.465A2 2 0 0 1 17 15h3a2 2 0 0 1 2 2v3a2 2 0 0 1-2 2A18 18 0 0 1 2 4a2 2 0 0 1 2-2h3a2 2 0 0 1 2 2v3a2 2 0 0 1-.8 1.6l-.468.351a1 1 0 0 0-.292 1.233 14 14 0 0 0 6.392 6.384"/></symbol><symbol id="i-trending-up" viewBox="0 0 24 24"><path d="M16 7h6v6"/><path d="m22 7-8.5 8.5-5-5L2 17"/></symbol><symbol id="i-layers" viewBox="0 0 24 24"><path d="M12.83 2.18a2 2 0 0 0-1.66 0L2.6 6.08a1 1 0 0 0 0 1.83l8.58 3.91a2 2 0 0 0 1.66 0l8.58-3.9a1 1 0 0 0 0-1.83z"/><path d="M2 12a1 1 0 0 0 .58.91l8.6 3.91a2 2 0 0 0 1.65 0l8.58-3.9A1 1 0 0 0 22 12"/><path d="M2 17a1 1 0 0 0 .58.91l8.6 3.91a2 2 0 0 0 1.65 0l8.58-3.9A1 1 0 0 0 22 17"/></symbol><symbol id="i-message-circle-question" viewBox="0 0 24 24"><path d="M2.992 16.342a2 2 0 0 1 .094 1.167l-1.065 3.29a1 1 0 0 0 1.236 1.168l3.413-.998a2 2 0 0 1 1.099.092 10 10 0 1 0-4.777-4.719"/><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"/><path d="M12 17h.01"/></symbol><symbol id="i-file-text" viewBox="0 0 24 24"><path d="M6 22a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h8a2.4 2.4 0 0 1 1.704.706l3.588 3.588A2.4 2.4 0 0 1 20 8v12a2 2 0 0 1-2 2z"/><path d="M14 2v5a1 1 0 0 0 1 1h5"/><path d="M10 9H8"/><path d="M16 13H8"/><path d="M16 17H8"/></symbol><symbol id="i-receipt" viewBox="0 0 24 24"><path d="M12 17V7"/><path d="M16 8h-6a2 2 0 0 0 0 4h4a2 2 0 0 1 0 4H8"/><path d="M4 3a1 1 0 0 1 1-1 1.3 1.3 0 0 1 .7.2l.933.6a1.3 1.3 0 0 0 1.4 0l.934-.6a1.3 1.3 0 0 1 1.4 0l.933.6a1.3 1.3 0 0 0 1.4 0l.933-.6a1.3 1.3 0 0 1 1.4 0l.934.6a1.3 1.3 0 0 0 1.4 0l.933-.6A1.3 1.3 0 0 1 19 2a1 1 0 0 1 1 1v18a1 1 0 0 1-1 1 1.3 1.3 0 0 1-.7-.2l-.933-.6a1.3 1.3 0 0 0-1.4 0l-.934.6a1.3 1.3 0 0 1-1.4 0l-.933-.6a1.3 1.3 0 0 0-1.4 0l-.933.6a1.3 1.3 0 0 1-1.4 0l-.934-.6a1.3 1.3 0 0 0-1.4 0l-.933.6a1.3 1.3 0 0 1-.7.2 1 1 0 0 1-1-1z"/></symbol><symbol id="i-maximize-2" viewBox="0 0 24 24"><path d="M15 3h6v6"/><path d="m21 3-7 7"/><path d="m3 21 7-7"/><path d="M9 21H3v-6"/></symbol><symbol id="i-external-link" viewBox="0 0 24 24"><path d="M15 3h6v6"/><path d="M10 14 21 3"/><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/></symbol><symbol id="i-app-window" viewBox="0 0 24 24"><rect x="2" y="4" width="20" height="16" rx="2"/><path d="M10 4v4"/><path d="M2 8h20"/><path d="M6 4v4"/></symbol><symbol id="i-chevron-left" viewBox="0 0 24 24"><path d="m15 18-6-6 6-6"/></symbol><symbol id="i-chevron-right" viewBox="0 0 24 24"><path d="m9 18 6-6-6-6"/></symbol><symbol id="i-x" viewBox="0 0 24 24"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></symbol></svg>
+<!--/ICONS-->
+
+<!-- Презентация к защите: 6 слайдов 1920×1080, масштаб под любой экран.
+     → / пробел / PageDown — дальше, ← / PageUp — назад, S — окно докладчика, N — текст и таймер здесь же.
+     Все клавиши — в docs/team/pitch.md. Числа закрытого прогона — только в closed.js. -->
+
+<main class="deck" id="deck" tabindex="-1">
+
+<!-- 1 · Что сделали -->
+<section class="slide s1" data-start="0" data-end="22" data-title="Насквозь" aria-label="Слайд 1 из 6">
+  <img class="bg" src="../assets/hall.jpg" alt="">
+  <div class="s1-veil"></div>
+  <div class="s1-card glass">
+    <div class="kicker"><span class="q">1</span>Что мы сделали</div>
+    <h1 class="brand">Насквозь</h1>
+    <p class="lead">Рабочее место менеджера: находит кусок на&nbsp;складе, считает цену по&nbsp;прайсу и&nbsp;подсказывает, кому позвонить.</p>
+  </div>
+  <div class="s1-facts">
+    <span class="chip glass"><svg class="ic"><use href="#i-layers"/></svg><b>200</b>&nbsp;кусков на стеллажах</span>
+    <span class="chip glass"><svg class="ic"><use href="#i-scissors"/></svg><b>298</b>&nbsp;деталей за месяц</span>
+  </div>
+  <div class="s1-team glass">Команда Кызылту · кейс KSM «Стекло → деньги → клиент»</div>
+  <aside class="notes" data-who="Мадияр">
+    <p>Здравствуйте, мы команда Кызылту. На складе KSM лежат двести кусков стекла, а детали заказов режут из новых листов: менеджер не помнит, что нужный кусок уже есть.</p>
+    <p>Мы сделали «Насквозь» — рабочее место менеджера. Оно находит кусок на складе, считает цену по прайсу и подсказывает, кому из клиентов позвонить.</p>
+  </aside>
+</section>
+
+<!-- 2 · Как работает -->
+<section class="slide s2" data-start="22" data-end="52" data-title="Как работает" aria-label="Слайд 2 из 6">
+  <img class="bg" src="../assets/show.jpg" alt="">
+  <div class="s3-veil"></div>
+  <div class="s2-main">
+    <h2 class="title">Менеджер пишет запрос — остальное делает программа</h2>
+    <ol class="steps">
+      <li><span class="n">1</span><span class="field"><svg class="ic"><use href="#i-scan-search"/></svg>серое 8 мм, 500×500</span></li>
+      <li><span class="n">2</span><svg class="ic"><use href="#i-warehouse"/></svg><span>Находит кусок на стеллаже</span></li>
+      <li><span class="n">3</span><svg class="ic"><use href="#i-banknote"/></svg><span>Цена по прайсу: <b class="mark">5&nbsp;000&nbsp;₸</b></span></li>
+      <li><span class="n">4</span><svg class="ic"><use href="#i-send"/></svg><span>Ответ клиенту и кому напомнить</span></li>
+    </ol>
+    <div class="ai"><svg class="ic"><use href="#i-sparkles"/></svg>AI-менеджер на Claude: числа — из&nbsp;расчётов</div>
+  </div>
+  <figure class="s2-shot glass"><img src="img/podbor.jpg" alt="Программа: кусок со склада лёг на стол резки, цена клиенту 5 000 ₸"></figure>
+  <div class="s2-strip glass">
+    <span class="also">На этом же экране</span>
+    <span class="part"><svg class="ic"><use href="#i-scissors"/></svg>раскрой</span>
+    <span class="part"><svg class="ic"><use href="#i-bell-ring"/></svg>напоминания</span>
+    <span class="part"><svg class="ic"><use href="#i-chart-column"/></svg>проверка менеджеров</span>
+    <span class="part"><svg class="ic"><use href="#i-store"/></svg>витрина для клиента</span>
+  </div>
+  <aside class="notes" data-who="Мадияр">
+    <p>Менеджер пишет, что просит клиент: «серое восемь миллиметров, пятьсот на пятьсот». Программа находит кусок на стеллаже, считает цену по прайсу, готовит ответ клиенту и показывает, кому напомнить о себе.</p>
+    <p>Там же раскрой всех заказов, проверка менеджеров и витрина. А поверх — AI-менеджер на Claude: спрашиваешь словами, он вызывает наши расчёты, и каждое число сверяется с данными.</p>
+  </aside>
+</section>
+
+<!-- 3 · Закрытый прогон -->
+<section class="slide s3" data-start="52" data-end="88" data-title="Закрытый прогон" aria-label="Слайд 3 из 6">
+  <img class="bg" src="../assets/show.jpg" alt="">
+  <div class="s3-veil"></div>
+  <header class="head">
+    <div class="kicker"><span class="q">2</span><span data-closed-only>Закрытый прогон · <span data-c="date">29.11</span></span><span data-open-only>Открытые данные · закрытый прогон — в 11:00</span></div>
+    <h2 class="title">Числа считали скрипты организаторов, а&nbsp;не&nbsp;мы</h2>
+  </header>
+  <div class="s3-cards">
+    <article class="card glass hero">
+      <div class="cap"><svg class="ic"><use href="#i-scissors"/></svg>Раскрой</div>
+      <div class="big"><span data-c="cut_share">59,14</span><small>%</small></div>
+      <p class="what">площади деталей вырезано из&nbsp;остатков</p>
+      <div class="gauge" aria-hidden="true">
+        <div class="track"><div class="fill" data-gauge="cut_share"></div><div class="limit" data-gauge="cut_bound"><span>потолок <b data-c="cut_bound">59,96</b>&nbsp;%</span></div></div>
+      </div>
+      <ul class="facts">
+        <li><svg class="ic"><use href="#i-circle-check"/></svg><span>validate.py: ошибок <b data-c="cut_errors">0</b></span></li>
+        <li><svg class="ic"><use href="#i-layers"/></svg><span><b data-c="parts_from">202</b>&nbsp;из&nbsp;<b data-c="parts_total">298</b>&nbsp;деталей</span></li>
+      </ul>
+    </article>
+    <article class="card glass">
+      <div class="cap"><svg class="ic"><use href="#i-receipt"/></svg>Ответы по прайсу</div>
+      <div class="big">0</div>
+      <p class="what">выдуманных цен</p>
+      <ul class="facts">
+        <li><svg class="ic"><use href="#i-message-circle-question"/></svg><span><b data-c="questions">18</b>&nbsp;вопросов, цены только из&nbsp;прайса</span></li>
+        <li><svg class="ic"><use href="#i-phone-call"/></svg><span><b data-c="to_manager">3</b>&nbsp;— «уточню у&nbsp;менеджера»</span></li>
+        <li><svg class="ic"><use href="#i-badge-check"/></svg><span>selfcheck.py: 36 из 36 баллов<sup>откр.</sup></span></li>
+      </ul>
+    </article>
+    <article class="card glass">
+      <div class="cap"><svg class="ic"><use href="#i-bell-ring"/></svg>Напоминания</div>
+      <div class="big">84<small>%</small></div>
+      <p class="what">клиентов из нашего списка вернулись</p>
+      <ul class="facts">
+        <li><svg class="ic"><use href="#i-check"/></svg><span>правило жюри — 72&nbsp;%</span></li>
+        <li><svg class="ic"><use href="#i-check"/></svg><span>наугад — 43&nbsp;%</span></li>
+        <li><svg class="ic"><use href="#i-shield-check"/></svg><span>на отложенных выборках<sup>откр.</sup></span></li>
+      </ul>
+    </article>
+  </div>
+  <p class="source">validate.py и selfcheck.py — скрипты организаторов. Потолок — больше не&nbsp;закрыть никакой раскладкой этих деталей.</p>
+  <aside class="notes" data-who="Хакназар">
+    <p><span data-closed-only>Утром мы прогнали программу на закрытых данных:</span><span data-open-only>На открытых данных кейса:</span> раскрой закрыл <b data-c="cut_share" data-say>59,1</b>&nbsp;% площади деталей остатками, ошибок — <b data-c="cut_errors">0</b>.</p>
+    <p>Почему верить? Считали не мы, а скрипт организаторов validate.py. И мы знаем потолок: никакая раскладка не закроет здесь больше <b data-c="cut_bound" data-say>60</b>&nbsp;%.</p>
+    <p>В ответах по прайсу ни одной выдуманной цены: чего нет в базе, ассистент отдаёт менеджеру. А из клиентов, которых мы советуем обзвонить, возвращаются 84&nbsp;% — у правила жюри 72.</p>
+  </aside>
+</section>
+
+<!-- 4 · Деньги -->
+<section class="slide s4" data-start="88" data-end="116" data-title="Деньги для KSM" aria-label="Слайд 4 из 6">
+  <img class="bg" src="../assets/show.jpg" alt="">
+  <div class="s3-veil"></div>
+  <div class="s4-left">
+    <div class="kicker"><span class="q">3</span>Деньги для KSM</div>
+    <div class="money"><span class="approx">≈</span>790<span class="unit">тыс.&nbsp;₸</span></div>
+    <p class="per">в месяц</p>
+    <div class="payback glass">
+      <div><span class="pl">Внедрение</span><b>≈ 45&nbsp;000&nbsp;₸</b><span class="ps">один раз</span></div>
+      <div><span class="pl">Программа</span><b>0&nbsp;₸</b><span class="ps">AI-менеджер ≈ 1&nbsp;400&nbsp;₸ в&nbsp;месяц</span></div>
+      <div class="go"><svg class="ic"><use href="#i-trending-up"/></svg>Окупается в первую неделю</div>
+    </div>
+  </div>
+  <div class="s4-right glass">
+    <div class="row lead-row"><div class="lbl">Стекло из остатков</div><div class="val">570&nbsp;480&nbsp;₸</div><div class="bar"><i style="--w:72.1%"></i></div></div>
+    <div class="row"><div class="lbl">Повторные продажи по напоминаниям</div><div class="val">144&nbsp;162&nbsp;₸</div><div class="bar"><i style="--w:18.2%"></i></div></div>
+    <div class="row"><div class="lbl">Время менеджеров на ответы клиентам</div><div class="val">43&nbsp;750&nbsp;₸</div><div class="bar"><i style="--w:5.5%"></i></div></div>
+    <div class="row"><div class="lbl">Продажа лежащих кусков</div><div class="val">32&nbsp;388&nbsp;₸</div><div class="bar"><i style="--w:4.1%"></i></div></div>
+    <div class="total"><span>Итого в месяц</span><b>790&nbsp;780&nbsp;₸</b></div>
+    <div class="assume">
+      <span class="al">Допущения</span>
+      <span>половину кусков менеджер находит и&nbsp;сейчас</span>
+      <span>маржа 25&nbsp;%</span>
+      <span>час менеджера 2&nbsp;500&nbsp;₸</span>
+      <span>продаём треть лежащих кусков</span>
+    </div>
+  </div>
+  <p class="source">Открытые данные кейса как один месяц цеха. Формулы и&nbsp;допущения — economics.pdf</p>
+  <aside class="notes" data-who="Хакназар">
+    <p>Для KSM это около 790 тысяч тенге в месяц. Больше всего — 570 тысяч — стекло из остатков вместо новых листов. 144 тысячи — повторные продажи, остальное — время менеджеров и продажа лежащих кусков.</p>
+    <p>Допущения осторожные: половину кусков менеджер находит и сейчас. Внедрение — 45 тысяч один раз, окупается в первую неделю.</p>
+  </aside>
+</section>
+
+<!-- 5 · Месяц за 30 секунд: живая программа поверх слайда -->
+<section class="slide s5" data-start="116" data-end="148" data-title="Месяц за 30 секунд" data-live="month" aria-label="Слайд 5 из 6">
+  <img class="bg" src="img/month.jpg" alt="Итог месяца в программе: 1 020 407 ₸ не потрачено на новое стекло">
+  <div class="s5-tag glass"><svg class="ic"><use href="#i-play"/></svg>Месяц заказов за&nbsp;30&nbsp;секунд · кадр из&nbsp;программы</div>
+  <aside class="notes" data-who="Мадияр" data-hint="Эмиль за ноутбуком: месяц запускается сам. Не пошёл — M. Программы нет — на экране кадр месяца, Мадияр говорит то же. Итог читать с экрана, если он другой.">
+    <p>Вот месяц заказов за тридцать секунд — это живая программа. Каждый кусок, который слетает со стеллажа на стол, — деталь, которую не пришлось резать из нового листа.</p>
+    <p><i>(пауза, смотрим)</i> Итог месяца — больше миллиона тенге стекла из остатков. В выгоду из этого мы засчитываем только 570 тысяч.</p>
+  </aside>
+</section>
+
+<!-- 6 · Первая неделя и QR -->
+<section class="slide s6" data-start="148" data-end="170" data-title="Первая неделя" data-live="qr" aria-label="Слайд 6 из 6">
+  <img class="bg" src="../assets/hall.jpg" alt="">
+  <div class="s6-veil"></div>
+  <div class="s6-left">
+    <div class="kicker"><span class="q">4</span>Первая неделя после «внедряем»</div>
+    <h2 class="title">В пятницу покажем, сколько стекла не&nbsp;пришлось резать</h2>
+    <ol class="days">
+      <li class="glass"><span class="d">Пн</span><div><b>Ставим программу, вносим склад</b><span>один день кладовщика</span></div></li>
+      <li class="glass"><span class="d">Вт</span><div><b>Учим пятерых менеджеров</b><span>по 2 часа</span></div></li>
+      <li class="glass"><span class="d">Ср–Пт</span><div><b>Живые заявки и 25 звонков по&nbsp;списку</b><span>в пятницу — отчёт в тенге</span></div></li>
+    </ol>
+  </div>
+  <div class="s6-qr glass" id="qr-card">
+    <div class="qr-cap"><svg class="ic"><use href="#i-smartphone"/></svg>Наведите камеру</div>
+    <div class="qr-title">Вы — клиент</div>
+    <div class="qr-box" id="qr-box">
+      <div class="qr-wait" id="qr-wait"><svg class="ic"><use href="#i-qr-code"/></svg><span>QR откроет программа:<br>кнопка QR в строке сверху</span></div>
+    </div>
+    <div class="qr-url" id="qr-url"></div>
+    <div class="qr-foot"><span id="qr-note">Заявка прилетит на этот экран</span><span class="qr-count" id="qr-count" hidden><b>0</b> с телефонов</span></div>
+  </div>
+  <aside class="notes" data-who="Хакназар" data-hint="Эмиль: QR не появился сам — Q или кнопка «Показать QR» на слайде (до 20 секунд). Заявки с телефонов всплывают внизу слайда.">
+    <p>Если KSM скажет «внедряем»: в понедельник ставим программу и вносим склад, во вторник учим менеджеров, а в пятницу показываем, сколько стекла не пришлось резать.</p>
+    <p>А теперь наведите камеру на QR: вы клиент, и ваша заявка прилетит к нам на экран. Спасибо!</p>
+  </aside>
+</section>
+
+</main>
+
+<!-- живая программа: грузится заранее (со слайда 3) под слайдами, на слайде 5 поднимается наверх -->
+<div class="cover"></div>
+<div class="live" id="live">
+  <button type="button" class="live-back glass" id="live-back" hidden><svg class="ic"><use href="#i-chevron-left"/></svg>К слайдам</button>
+</div>
+
+<div class="toasts" id="toasts" aria-live="polite"></div>
+<div class="hint" id="hint" hidden></div>
+
+<!-- текст и таймер в этом же окне (клавиша N) -->
+<div class="rehearse" id="rehearse" hidden>
+  <div class="r-time"><b id="r-clock">0:00</b><span id="r-plan"></span></div>
+  <div class="r-text" id="r-text"></div>
+</div>
+
+<script src="pitch.js"></script>
+</body>
+</html>

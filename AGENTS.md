@@ -10,7 +10,7 @@
 
 | Имя | Задания | Файл |
 |---|---|---|
-| Мадияр | запасное видео демо; QR для жюри (витрина на их телефонах) | [`docs/team/madiyar.md`](docs/team/madiyar.md) |
+| Мадияр | запасное видео демо | [`docs/team/madiyar.md`](docs/team/madiyar.md) |
 | Хакназар | презентация и питч на 3 минуты; проверка 50 покупателей в `buyers_top50.csv`; проверка запуска по README | [`docs/team/haknazar.md`](docs/team/haknazar.md) |
 | Эмиль | владелец проекта, весь код | — |
 
@@ -20,7 +20,7 @@
 
 | Кто | Можно менять | Нельзя |
 |---|---|---|
-| Мадияр | `docs/team/qr-sunday.md` (порядок на воскресенье), снимки в `mockups/` | весь код |
+| Мадияр | снимки в `mockups/` (само видео — на Google Диск, не в git) | весь код |
 | Хакназар | `buyers_top50.csv`, `docs/team/buyers-check.md`, `docs/team/readme-check.md`, `docs/team/pitch.md` (если нужен текст питча в репозитории) | весь код, `README.md` — правки к нему только предложением в отчёте |
 
 Весь код — это `engine/`, `web/`, `run.py`, `tools/`, `blender/`, `data/`, `docs/API.md`, `docs/COPILOT.md`, `requirements.txt`. Его меняет только Эмиль. Запускать команды из `tools/` можно.

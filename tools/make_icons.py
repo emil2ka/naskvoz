@@ -17,7 +17,8 @@ factory palette utensils-crossed scissors-line-dashed boxes
 folder-open circle puzzle
 move-vertical move-diagonal droplet pin bolt wrench
 calculator shield-check book-open file-text message-circle-question badge-check receipt
-sunrise arrow-up rotate-ccw chevron-down chevron-up eye-off loader-circle list-checks square-pen lock'''.split()
+sunrise arrow-up rotate-ccw chevron-down chevron-up eye-off loader-circle list-checks square-pen lock
+qr-code smartphone'''.split()
 syms = []
 for n in NAMES:
     s = open(os.path.join(SRC, n + '.mjs'), encoding='utf8').read()

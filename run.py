@@ -19,13 +19,14 @@ import argparse
 import errno
 import json
 import os
+import signal
 import sys
 import threading
 import time
 import traceback
 import webbrowser
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
-from urllib.parse import unquote, urlparse
+from urllib.parse import parse_qs, unquote, urlparse
 
 ROOT = os.path.dirname(os.path.abspath(__file__))
 WEB = os.path.join(ROOT, 'web')
@@ -33,10 +34,13 @@ sys.path.insert(0, os.path.join(ROOT, 'engine'))
 
 import api  # noqa: E402
 import copilot  # noqa: E402
+import public  # noqa: E402
 
 MAX_BODY = 50 * 1024 * 1024
 WS = None
 COPILOT = None
+TUNNEL = None                                   # публичная ссылка на витрину (engine/public.py)
+REQUESTS = public.Requests()                    # заявки с витрины, в том числе с чужих телефонов
 
 
 def say(*a):
@@ -51,6 +55,7 @@ GET = {
     '/api/managers': lambda: WS.managers(),
     '/api/sale': lambda: WS.sale(),
     '/api/vitrina': lambda: WS.vitrina(),
+    '/api/public': lambda: TUNNEL.status(),
 }
 
 POST = {
@@ -63,6 +68,8 @@ POST = {
     '/api/closed-run': lambda b: WS.closed_run(b),
     '/api/reset': lambda b: WS.reset(),
     '/api/copilot': None,                     # поток NDJSON, обрабатывает Handler._copilot
+    '/api/public/start': lambda b: TUNNEL.start(),
+    '/api/public/stop': lambda b: (TUNNEL.stop(), TUNNEL.status())[1],
 }
 
 
@@ -88,7 +95,17 @@ class Handler(SimpleHTTPRequestHandler):
     def log_error(self, fmt, *args):
         say('ошибка:', fmt % args)
 
+    def _outside_blocked(self, method):
+        """Через публичную ссылку (туннель) открываются только витрина и отправка заявки."""
+        route = unquote(urlparse(self.path).path).rstrip('/') or '/'
+        if public.from_outside(self.headers) and not public.allowed_from_outside(method, route):
+            self._send(403, {'ok': False, 'error': 'Через публичную ссылку доступна только витрина.'})
+            return True
+        return False
+
     def do_GET(self):
+        if self._outside_blocked('GET'):
+            return
         if self.path.startswith('/api/'):
             return self._api('GET')
         return super().do_GET()
@@ -99,6 +116,8 @@ class Handler(SimpleHTTPRequestHandler):
         return super().do_HEAD()
 
     def do_POST(self):
+        if self._outside_blocked('POST'):
+            return
         if unquote(urlparse(self.path).path).rstrip('/') == '/api/copilot':
             return self._copilot()
         if self.path.startswith('/api/'):
@@ -163,11 +182,19 @@ class Handler(SimpleHTTPRequestHandler):
         route = unquote(urlparse(self.path).path).rstrip('/')
         code = 200
         try:
-            if method == 'GET' and route in GET:
+            if route == '/api/requests' and method == 'GET':
+                after = parse_qs(urlparse(self.path).query).get('after', ['0'])[0]
+                data = REQUESTS.after(int(after) if after.isdigit() else 0)
+            elif route == '/api/request' and method == 'POST':
+                try:
+                    data = REQUESTS.add(self._read_body(), public.from_outside(self.headers))
+                except ValueError as e:
+                    raise api.ApiError(str(e))
+            elif method == 'GET' and route in GET:
                 data = GET[route]()
             elif method == 'POST' and route in POST:
                 data = POST[route](self._read_body())
-            elif route in GET or route in POST:
+            elif route in GET or route in POST or route in ('/api/requests', '/api/request'):
                 code, data = 405, {'ok': False, 'error': 'Запрос %s отправляют методом %s.' % (
                     route, 'GET' if route in GET else 'POST')}
             else:
@@ -209,7 +236,7 @@ def serve(port, tries=10):
 
 
 def main():
-    global WS, COPILOT
+    global WS, COPILOT, TUNNEL
     ap = argparse.ArgumentParser(description='Насквозь: экраны и расчёты одной командой')
     ap.add_argument('--port', type=int, default=8765)
     ap.add_argument('--no-browser', action='store_true', help='не открывать браузер')
@@ -221,6 +248,9 @@ def main():
     WS = api.Workspace(work=os.path.abspath(a.work), log=say)
     COPILOT = copilot.Copilot(WS, log=say)
     httpd, port = serve(a.port)
+    TUNNEL = public.Tunnel(port)
+    # остановка сигналом (как в окне превью или kill) идёт тем же путём, что Ctrl+C: туннель закрывается вместе с сервером
+    signal.signal(signal.SIGTERM, lambda *_: (_ for _ in ()).throw(KeyboardInterrupt()))
     url = 'http://127.0.0.1:%d/' % port
     say('Насквозь работает: %s  (остановить: Ctrl+C)' % url)
     say('рабочие данные: %s' % os.path.relpath(WS.work, ROOT))
@@ -236,6 +266,7 @@ def main():
     except KeyboardInterrupt:
         say('остановлен')
     finally:
+        TUNNEL.stop()
         httpd.server_close()
 
 

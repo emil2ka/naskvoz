@@ -1,9 +1,13 @@
 // Связь с сервером (python3 run.py). Без сервера экраны читают запасные файлы из data/api/.
+// Сервера нет (сайт на хостинге) — после первого же 404 сразу идём к запасным файлам, без лишних запросов.
+let noServer = false;
 export async function getJSON(name) {
-  for (const url of ['/api/' + name, 'data/api/' + name + '.json']) {
+  for (const url of [noServer ? null : '/api/' + name, 'data/api/' + name + '.json']) {
+    if (!url) continue;
     try {
       const r = await fetch(url, { cache: 'no-store' });
       if (r.ok && (r.headers.get('content-type') || '').includes('json')) return await r.json();
+      if (r.status === 404 && url.startsWith('/api/')) noServer = true;
     } catch { /* следующий источник */ }
   }
   return null;

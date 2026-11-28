@@ -2,7 +2,7 @@
 <html lang="ru">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <link rel="icon" href="favicon.svg" type="image/svg+xml">
 <title>Витрина остатков</title>
 <link rel="stylesheet" href="styles.css">
@@ -11,16 +11,27 @@
 </head>
 <body>
 <script src="icons.js"></script>
-<!-- пиктограммы изделий в стиле Lucide: 24 × 24, линия 2 px, скругления -->
+<!-- пиктограммы витрины в стиле Lucide: 24 × 24, линия 2 px, скругления.
+     p-… — изделия, s-… — формы, r-… и f-… — комнаты и фурнитура, которых нет в icons.js -->
 <svg xmlns="http://www.w3.org/2000/svg" style="display:none" aria-hidden="true">
   <symbol id="p-mirror" viewBox="0 0 24 24"><rect x="5" y="2" width="14" height="20" rx="3"/><path d="m9 10 4-4"/><path d="m9 15 6-6"/></symbol>
   <symbol id="p-shelf" viewBox="0 0 24 24"><path d="M3 3v18"/><path d="M3 12h18"/><path d="m3 17 5-5"/><rect x="10" y="5" width="3.5" height="7" rx="1"/><circle cx="17.5" cy="10" r="2"/></symbol>
   <symbol id="p-top" viewBox="0 0 24 24"><rect x="2" y="6" width="20" height="3" rx="1"/><path d="M5 9v11"/><path d="M19 9v11"/><path d="M5 13h14"/></symbol>
   <symbol id="p-insert" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="2"/><rect x="6.5" y="6.5" width="11" height="11" rx="1"/><path d="m9.5 12.5 3-3"/></symbol>
   <symbol id="p-wall" viewBox="0 0 24 24"><rect x="5" y="2" width="14" height="16" rx="1.5"/><path d="M8 18v4"/><path d="M16 18v4"/><path d="M5.5 22h5"/><path d="M13.5 22h5"/></symbol>
+  <symbol id="p-backsplash" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="10" rx="1.5"/><path d="m7 11 4-4"/><path d="m12 11 2-2"/><path d="M2 18h20"/><path d="M5 18v3"/><path d="M19 18v3"/></symbol>
+  <symbol id="p-shower" viewBox="0 0 24 24"><path d="M3 13h18v1.5A4.5 4.5 0 0 1 16.5 19h-9A4.5 4.5 0 0 1 3 14.5z"/><path d="M13 13V3h6v10"/><path d="m15 8 2-2"/><path d="M7 19v2"/><path d="M17 19v2"/></symbol>
+  <symbol id="p-door" viewBox="0 0 24 24"><rect x="5" y="2" width="14" height="20" rx="1.5"/><path d="M15.5 10.5v3"/><path d="m8 9 3-3"/><path d="M5 6h-.5"/><path d="M5 18h-.5"/></symbol>
+  <symbol id="s-rect" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="0.5"/></symbol>
+  <symbol id="s-round" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="5"/></symbol>
+  <symbol id="s-oval" viewBox="0 0 24 24"><ellipse cx="12" cy="12" rx="9.5" ry="7"/></symbol>
+  <symbol id="s-circle" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/></symbol>
+  <symbol id="r-bath" viewBox="0 0 24 24"><path d="M10 4 8 6"/><path d="M17 19v2"/><path d="M2 12h20"/><path d="M7 19v2"/><path d="M9 5 7.6 3.6A2.1 2.1 0 0 0 4 5v12a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-5"/></symbol>
+  <symbol id="f-speaker" viewBox="0 0 24 24"><rect x="4" y="2" width="16" height="20" rx="2"/><path d="M12 6h.01"/><circle cx="12" cy="14" r="4"/><path d="M12 14h.01"/></symbol>
+  <symbol id="f-gem" viewBox="0 0 24 24"><path d="M10.5 3 8 9l4 13 4-13-2.5-6"/><path d="M17 3a2 2 0 0 1 1.6.8l3 4a2 2 0 0 1 0 2.4l-8 11a2 2 0 0 1-3.2 0l-8-11A2 2 0 0 1 2.4 7.8l3-4A2 2 0 0 1 7 3z"/><path d="M2 9h20"/></symbol>
 </svg>
 <div id="stage" class="vitrina">
-  <canvas id="gl" aria-label="Изделие из стекла на стене в настоящем размере рядом с силуэтом человека"></canvas>
+  <canvas id="gl" aria-label="Изделие из стекла в комнате в настоящем размере"></canvas>
   <svg id="dims" aria-hidden="true">
     <line id="dim-w-line"/><line id="dim-h-line"/>
   </svg>
@@ -29,42 +40,77 @@
 
   <header class="bar glass" data-glass="bar">
     <a class="word" href="index.html">Насквозь</a>
-    <div class="bar-title">Витрина остатков</div>
-    <div class="who" data-glass="ghost" role="img" aria-label="Экран клиента" title="Экран клиента"><svg class="ic" aria-hidden="true"><use href="#i-user"/></svg></div>
+    <div class="rooms" id="rooms" role="radiogroup" aria-label="Комната"></div>
+    <button type="button" class="bag" id="bag" hidden aria-label="Изделия в заявке"><svg class="ic" aria-hidden="true"><use href="#i-list-checks"/></svg><b id="bag-n">0</b></button>
   </header>
 
   <aside class="panel left glass" data-glass="pane" data-scroll>
-    <section class="block pickers">
-      <h2 class="sr">Что вам нужно</h2>
-      <div class="kinds" id="products" role="group" aria-label="Изделие"></div>
-      <div class="field">
-        <div class="fh"><svg class="ic" aria-hidden="true"><use href="#i-layers"/></svg><span class="sr">Стекло:</span><b id="mat-name"></b></div>
-        <div class="swatches" id="materials" role="group" aria-label="Стекло"></div>
+    <section class="sec" id="sec-kind">
+      <h2 class="sh"><svg class="ic" aria-hidden="true"><use href="#i-package"/></svg>Изделие</h2>
+      <div class="kinds" id="products" role="radiogroup" aria-label="Изделие"></div>
+    </section>
+    <section class="sec" id="sec-look">
+      <div class="look">
+        <div class="look-col" id="shape-col">
+          <h2 class="sh"><svg class="ic" aria-hidden="true"><use href="#i-square-dashed"/></svg>Форма</h2>
+          <div class="shapes" id="shapes" role="radiogroup" aria-label="Форма"></div>
+        </div>
+        <div class="look-col">
+          <h2 class="sh"><svg class="ic" aria-hidden="true"><use href="#i-layers"/></svg><span id="mat-name">Стекло</span></h2>
+          <div class="swatches" id="materials" role="radiogroup" aria-label="Стекло"></div>
+        </div>
       </div>
-      <div class="field">
-        <label class="fh" for="w"><svg class="ic" aria-hidden="true"><use id="w-ic" href="#i-move-horizontal"/></svg><span id="w-name">Ширина</span><b id="w-val"></b></label>
-        <input type="range" id="w" step="10">
+    </section>
+    <section class="sec" id="sec-size">
+      <h2 class="sh"><svg class="ic" aria-hidden="true"><use href="#i-ruler"/></svg>Размер, мм</h2>
+      <div class="field" id="f-w">
+        <label class="fh" for="w-num"><svg class="ic" aria-hidden="true"><use id="w-ic" href="#i-move-horizontal"/></svg><span id="w-name">Ширина</span>
+          <input type="number" id="w-num" inputmode="numeric" step="10" aria-describedby="w-range"></label>
+        <input type="range" id="w" step="10" aria-label="Ширина, мм">
+        <div class="mm" id="w-range"><span></span><span></span></div>
       </div>
-      <div class="field">
-        <label class="fh" for="h"><svg class="ic" aria-hidden="true"><use id="h-ic" href="#i-move-vertical"/></svg><span id="h-name">Высота</span><b id="h-val"></b></label>
-        <input type="range" id="h" step="10">
+      <div class="field" id="f-h">
+        <label class="fh" for="h-num"><svg class="ic" aria-hidden="true"><use id="h-ic" href="#i-move-vertical"/></svg><span id="h-name">Высота</span>
+          <input type="number" id="h-num" inputmode="numeric" step="10" aria-describedby="h-range"></label>
+        <input type="range" id="h" step="10" aria-label="Высота, мм">
+        <div class="mm" id="h-range"><span></span><span></span></div>
       </div>
+    </section>
+    <section class="sec" id="sec-finish">
+      <h2 class="sh"><svg class="ic" aria-hidden="true"><use href="#i-sparkles"/></svg>Кромка</h2>
+      <div class="edges" id="edges" role="radiogroup" aria-label="Обработка кромки"></div>
+      <h2 class="sh" id="fit-h"><svg class="ic" aria-hidden="true"><use href="#i-wrench"/></svg>Фурнитура</h2>
+      <div class="fits" id="fits" role="group" aria-label="Фурнитура"></div>
     </section>
   </aside>
 
   <aside class="panel right glass" data-glass="pane" data-scroll aria-live="polite">
-    <section class="block deal">
-      <h2 class="sr">Три предложения</h2>
+    <section class="sec deal" id="sec-deal">
+      <h2 class="sh"><svg class="ic" aria-hidden="true"><use href="#i-tag"/></svg>Три предложения</h2>
       <div class="offers" id="offers" role="radiogroup" aria-label="Предложения"></div>
-      <ul class="hw" id="hardware" aria-label="Фурнитура"></ul>
+    </section>
+    <section class="sec order" id="sec-order">
+      <div class="lines" id="lines" aria-label="Изделия в заявке"></div>
       <div class="checkout" id="checkout">
-        <div class="total" data-glass="accent" data-tint="lime"><span>Итого</span><b id="total">—</b></div>
-        <button type="button" class="btn lime wide send" id="send" data-glass="accent" data-tint="lime">
-          <svg class="ic" aria-hidden="true"><use id="send-ic" href="#i-send"/></svg>
-          <span class="full" id="send-full">Отправить менеджеру</span><span class="short" id="send-short" aria-hidden="true">Отправить</span>
-        </button>
+        <div class="total" data-glass="accent" data-tint="lime"><span id="total-cap">Итого</span><span id="total-cap-s" class="cap-s" aria-hidden="true">Итого</span><b id="total">—</b><small id="total-note" hidden></small></div>
+        <div class="cta">
+          <button type="button" class="btn ghost more" id="more" data-glass="ghost" aria-label="Добавить ещё одно изделие в заявку"><svg class="ic" aria-hidden="true"><use href="#i-plus"/></svg><span class="more-w">Ещё</span></button>
+          <button type="button" class="btn lime send" id="send" data-glass="accent" data-tint="lime">
+            <svg class="ic" aria-hidden="true"><use id="send-ic" href="#i-send"/></svg>
+            <span class="full" id="send-full">Отправить менеджеру</span><span class="short" id="send-short" aria-hidden="true">Отправить</span>
+          </button>
+        </div>
       </div>
-      <p class="note center hint"><svg class="ic" aria-hidden="true"><use href="#i-info"/></svg>Цену подтвердит менеджер</p>
+      <div class="next" id="next">
+        <ol class="steps" id="steps" aria-label="Что будет после заявки">
+          <li data-step="1"><i><svg class="ic" aria-hidden="true"><use href="#i-send"/></svg></i><span>Заявка</span></li>
+          <li data-step="2"><i><svg class="ic" aria-hidden="true"><use href="#i-phone-call"/></svg></i><span>Менеджер подтвердит</span></li>
+          <li data-step="3"><i><svg class="ic" aria-hidden="true"><use href="#i-scissors"/></svg></i><span>Резка в цехе</span></li>
+          <li data-step="4"><i><svg class="ic" aria-hidden="true"><use href="#i-package"/></svg></i><span>Выдача</span></li>
+        </ol>
+        <p class="rules" id="rules"><svg class="ic" aria-hidden="true"><use href="#i-info"/></svg><span>Монтажа нет. Оплату, Kaspi и доставку согласует менеджер.</span></p>
+        <button type="button" class="btn ghost again" id="again" hidden><svg class="ic" aria-hidden="true"><use href="#i-rotate-ccw"/></svg>Новая заявка</button>
+      </div>
     </section>
   </aside>
 

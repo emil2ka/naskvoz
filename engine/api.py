@@ -75,9 +75,9 @@ KEY_COLUMN = {'stock': 'remnant_id', 'orders': 'part_id', 'questions': 'id', 'ap
               'materials': 'material_id'}
 SIZE_COLUMNS = {'stock': ['длина_мм', 'ширина_мм'], 'orders': ['длина_мм', 'ширина_мм']}
 
-# изделия витрины: размеры (мин, макс, по умолчанию) и фурнитура; цены фурнитуры берутся из базы знаний
+# изделия витрины: размеры (мин, макс, по умолчанию) и фурнитура по умолчанию; цены фурнитуры берутся из базы знаний
 PRODUCTS = [
-    ('mirror', 'Зеркало', ['mirror-4'], [300, 1700, 500], [250, 1100, 400],
+    ('mirror', 'Зеркало', ['mirror-4'], [300, 1700, 500], [250, 1600, 400],
      [('Подвес для скрытого крепления зеркала', 1, 'подвес'), ('Силикон для зеркал ZUNXIN 997', 1, 'силикон')]),
     ('shelf', 'Полка', ['clear-6', 'clear-8', 'grey-8', 'bronze-8'], [300, 1300, 700], [150, 450, 250],
      [('Полкодержатель 19 × 15 × 16 мм', 4, 'полкодержатели')]),
@@ -85,7 +85,29 @@ PRODUCTS = [
     ('insert', 'Вставка', ['clear-4', 'clear-6', 'bronze-8', 'grey-8'], [250, 1200, 600], [200, 800, 400],
      [('Навес для стекла (петля), чашка 26 мм, внутренний', 2, 'петли')]),
     ('wall', 'Перегородка', ['clear-8', 'clear-6', 'grey-8', 'bronze-8'], [500, 1850, 1200], [500, 1250, 1000], []),
+    ('backsplash', 'Фартук', ['temp-4', 'temp-6'], [500, 2500, 1200], [300, 650, 600], []),
+    ('shower', 'Шторка', ['temp-6', 'temp-4'], [600, 1000, 800], [1000, 1500, 1400], []),
+    ('door', 'Дверца', ['temp-4', 'temp-6'], [250, 600, 400], [300, 900, 700],
+     [('Навес для стекла (петля), чашка 26 мм, внутренний', 2, 'петли')]),
 ]
+# Фурнитура на выбор: (название в базе, штук, коротко, группа, включена сразу). В одной группе — что-то одно.
+FITTINGS = {
+    'mirror': [('Подвес для скрытого крепления зеркала', 1, 'подвес', None, True),
+               ('Силикон для зеркал ZUNXIN 997', 1, 'силикон', None, True),
+               ('Увеличивающее зеркало (лупа)', 1, 'лупа', None, False),
+               ('Сенсорный переключатель одинарный YZKJ-TCW', 1, 'сенсор', None, False),
+               ('Bluetooth-динамик + переключатель одинарный YZKJ-Y2-24BLE', 1, 'колонка', None, False)],
+    'shelf': [('Полкодержатель 19 × 15 × 16 мм', 4, 'держатели 19 мм', 'hold', True),
+              ('Полкодержатель 13 × 15 × 14 мм', 4, 'держатели 13 мм', 'hold', False),
+              ('Полкодержатель 10 × 14 × 12 мм', 4, 'держатели 10 мм', 'hold', False)],
+    'insert': [('Навес для стекла (петля), чашка 26 мм, внутренний', 2, 'петли', 'hinge', True),
+               ('Навес для алюминиевых фасадов 20 × 20, 3D, чёрный', 2, 'петли чёрные', 'hinge', False),
+               ('Навес для алюминиевых фасадов 20 × 20, 3D, золотой', 2, 'петли золотые', 'hinge', False),
+               ('Уголок для сборки рамочного фасада, большой', 4, 'уголки рамки', None, False)],
+    'door': [('Навес для стекла (петля), чашка 26 мм, внутренний', 2, 'петли внутр.', 'hinge', True),
+             ('Навес для стекла (петля), чашка 26 мм, внешний', 2, 'петли внешн.', 'hinge', False)],
+}
+EDGE_RE = re.compile(r'(\d+)\s*мм\s*—\s*(\d[\d\s\xa0]*)\s*₸\s*за\s*метр')
 
 # как группа товара из заявок называется в тексте напоминания
 GROUP_WORDS = {'зеркала': ('зеркала', 'зеркала'), 'стекло': ('стекло', 'стекла'), 'калёное': ('калёное стекло', 'калёного стекла'),
@@ -861,8 +883,25 @@ class Workspace:
                 p = by_name.get(name)
                 if p is not None and p.price_retail is not None:
                     items.append({'name': name, 'price': p.price_retail, 'qty': qty, 'short': short})
-            out[key] = {'title': title, 'mats': [m for m in ms if m in mats], 'w': list(w), 'h': list(h), 'hardware': items}
+            fit = []
+            for name, qty, short, group, on in FITTINGS.get(key, []):
+                p = by_name.get(name)
+                if p is not None and p.price_retail is not None:          # нет цены в базе — не предлагаем
+                    fit.append({'id': p.id, 'name': name, 'price': p.price_retail, 'qty': qty, 'short': short,
+                                'group': group, 'on': on})
+            out[key] = {'title': title, 'mats': [m for m in ms if m in mats], 'w': list(w), 'h': list(h), 'hardware': items,
+                        'fittings': fit}
         return out
+
+    def edge_view(self):
+        """Обработка кромки из правила базы знаний: цена за метр по толщине; остальное — менеджер."""
+        kb = self.kb()
+        for rid, text in kb.rules.items():
+            if 'кромк' in text.lower():
+                per = {int(t): int(re.sub(r'\D', '', v)) for t, v in EDGE_RE.findall(text)}
+                if per:
+                    return {'per_m': per, 'rule': rid, 'text': text}
+        return {'per_m': {}, 'rule': None, 'text': ''}
 
     def vitrina(self):
         used, ready = self._used_now()
@@ -877,7 +916,8 @@ class Workspace:
             free.append({'id': b['id'], 'mat': b['material'], 'L': b['L'], 'W': b['W'], 'age': b['age'],
                          'defect': int(b['defect']), 'rack': rack, 'cell': cell, 'new': int(round(pr['new_cost'])),
                          'price': pr['price'], 'pct': int(round(100 * pr['share']))})
-        return {'materials': self.materials_view(), 'free': free, 'products': self.products_view(), 'cutting_ready': ready}
+        return {'materials': self.materials_view(), 'free': free, 'products': self.products_view(), 'edge': self.edge_view(),
+                'cutting_ready': ready}
 
     # ---------- действия
 

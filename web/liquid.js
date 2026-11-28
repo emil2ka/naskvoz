@@ -119,11 +119,12 @@ export class LiquidGlass {
   }
 
   resize(W, H) {
-    if (W === this.W && H === this.H && this.texA) { this.hasScene = false; return; }
+    // копии кадра — в пикселях холста: при смене плотности пикселей (замер качества) их тоже пересоздаём
+    const size = this.r.getDrawingBufferSize(new THREE.Vector2());
+    if (W === this.W && H === this.H && this.texA && this.texA.image.width === size.x && this.texA.image.height === size.y) { this.hasScene = false; return; }
     this.W = W; this.H = H; this.hasScene = false;
     for (const t of [this.texA, this.texB]) t && t.dispose();
     for (const lv of [...(this.pyrA || []), ...(this.pyrB || [])]) { lv.a.dispose(); lv.b.dispose(); }
-    const size = this.r.getDrawingBufferSize(new THREE.Vector2());
     const fb = () => { const t = new THREE.FramebufferTexture(size.x, size.y); t.minFilter = t.magFilter = THREE.LinearFilter; return t; };
     this.texA = fb(); this.texB = fb();
     const rt = (s) => new THREE.WebGLRenderTarget(Math.max(1, Math.round(W * s)), Math.max(1, Math.round(H * s)), { depthBuffer: false, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, generateMipmaps: false });

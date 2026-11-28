@@ -1,0 +1,17 @@
+{
+  "name": "naskvoz-trailer",
+  "private": true,
+  "type": "module",
+  "description": "Трейлер «Насквозь»: съёмка настоящей программы кадр за кадром и монтаж в Remotion",
+  "scripts": {
+    "studio": "remotion studio src/index.jsx --public-dir out/public",
+    "render": "remotion render src/index.jsx Trailer out/naskvoz-trailer-1080p.mp4 --public-dir out/public --codec h264 --crf 16 --audio-codec aac --audio-bitrate 256k"
+  },
+  "dependencies": {
+    "@remotion/cli": "4.0.547",
+    "puppeteer-core": "25.17.0",
+    "react": "19.2.0",
+    "react-dom": "19.2.0",
+    "remotion": "4.0.547"
+  }
+}

@@ -69,7 +69,7 @@ export function frameCamera(S, near = 0.3, far = 150) {
 
 // place(W, H) -> { ax, ay }: куда на экране поставить точку кадра focus (в долях кадра).
 export async function createStage({ canvas, stage, sceneUrl, focus, place }) {
-  const S = await fetch(sceneUrl).then((r) => r.json());
+  let S = await fetch(sceneUrl).then((r) => r.json());
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
   renderer.toneMapping = THREE.NeutralToneMapping;
   renderer.shadowMap.enabled = true;
@@ -90,15 +90,24 @@ export async function createStage({ canvas, stage, sceneUrl, focus, place }) {
   const tween = (dur, step, done, ease = easeInOut, glassOnly = false) => { const t = { t: 0, dur, step, done, ease, glassOnly }; tweens.push(t); return t; };
   const tweenGlass = (dur, step, done, ease = easeOut) => tween(dur, step, done, ease, true);
 
-  const backdrop = await loadBackdrop(S, camera);
+  let backdrop = await loadBackdrop(S, camera);
   scene.add(backdrop.mesh);
 
-  new HDRLoader().load('assets/' + S.env, (hdr) => {
-    hdr.mapping = THREE.EquirectangularReflectionMapping;
-    const pm = new THREE.PMREMGenerator(renderer);
-    scene.environment = pm.fromEquirectangular(hdr).texture;
-    hdr.dispose(); pm.dispose(); invalidate();
-  });
+  let envName = '';
+  const loadEnv = (name) => {
+    if (name === envName) return;
+    envName = name;
+    new HDRLoader().load('assets/' + name, (hdr) => {
+      if (name !== envName) { hdr.dispose(); return; }
+      hdr.mapping = THREE.EquirectangularReflectionMapping;
+      const pm = new THREE.PMREMGenerator(renderer);
+      const old = scene.environment;
+      scene.environment = pm.fromEquirectangular(hdr).texture;
+      if (old) old.dispose();
+      hdr.dispose(); pm.dispose(); invalidate();
+    });
+  };
+  loadEnv(S.env);
 
   const sunDir = new THREE.Vector3().fromArray(S.sunDir).normalize();
   const sun = new THREE.DirectionalLight(0xfff3e2, 1.5);
@@ -174,6 +183,36 @@ export async function createStage({ canvas, stage, sceneUrl, focus, place }) {
     mat: new THREE.MeshBasicMaterial({ transparent: true, depthTest: false, depthWrite: false, toneMapped: false }) };
   snap.scene.add(new THREE.Mesh(new THREE.PlaneGeometry(2, 2), snap.mat));
   const shown = () => view || { scene, camera };
+  // Наплыв: снимок текущего кадра гаснет поверх следующего (только прозрачность).
+  function crossfade(dur) {
+    if (!(dur > 0) || reduced) return;
+    const px = renderer.getDrawingBufferSize(new THREE.Vector2());
+    if (!snap.rt || snap.rt.width !== px.x || snap.rt.height !== px.y) { if (snap.rt) snap.rt.dispose(); snap.rt = new THREE.WebGLRenderTarget(px.x, px.y); }
+    const cur = shown();
+    renderer.setRenderTarget(snap.rt); renderer.render(cur.scene, cur.camera); renderer.setRenderTarget(null);
+    snap.mat.map = snap.rt.texture; snap.mat.needsUpdate = true;
+    if (snap.tw) { const i = tweens.indexOf(snap.tw); if (i >= 0) tweens.splice(i, 1); }
+    snap.k = 1;
+    snap.tw = tween(dur, (k) => { snap.k = 1 - k; }, () => { snap.k = 0; snap.tw = null; }, easeOut);
+  }
+  // Другой кадр из Blender на той же камере (витрина: комнаты). Возвращает новые данные кадра.
+  async function swapScene(url, dur = 0.2) {
+    const next = await fetch(url).then((r) => r.json());
+    const fresh = frameCamera(next).camera;
+    const bd = await loadBackdrop(next, camera);
+    crossfade(dur);
+    scene.remove(backdrop.mesh); backdrop.dispose();
+    backdrop = bd; scene.add(bd.mesh);
+    camera.fov = fresh.fov; camera.aspect = fresh.aspect;
+    camera.position.copy(fresh.position); camera.quaternion.copy(fresh.quaternion); camera.updateMatrixWorld();
+    if (next.sunDir) sunDir.fromArray(next.sunDir).normalize();
+    loadEnv(next.env);
+    S = next;
+    layout();
+    renderer.shadowMap.needsUpdate = true;
+    invalidateGlass();
+    return next;
+  }
   function setView(next, dur = 0.32) {
     next = next || null;
     if (next === view) return;
@@ -240,6 +279,7 @@ export async function createStage({ canvas, stage, sceneUrl, focus, place }) {
   }
   const frame = (now) => { tick(now); requestAnimationFrame(frame); };
   requestAnimationFrame(frame);
+
   // Для проверки без окна: прокрутить сцену на n кадров по 50 мс.
   window.__naskvoz = { step(n = 1) { for (let i = 0; i < n; i++) { dirty = true; tick(last + 50); } return tweens.length; } };
 
@@ -254,5 +294,6 @@ export async function createStage({ canvas, stage, sceneUrl, focus, place }) {
     el._ft = tweenGlass(0.2, (k) => { el._fade = k; }, () => { el._fade = null; el._ft = null; }, easeOut);
   }
 
-  return { THREE, S, renderer, scene, camera, size, sun, sunDir, aimSun, catcher, invalidate, invalidateGlass, tween, tweenGlass, tweens, project, onFrame: (fn) => frameHooks.push(fn), glass, fadeIn, setView, get view() { return view; } };
+  return { THREE, S, renderer, scene, camera, size, sun, sunDir, aimSun, catcher, invalidate, invalidateGlass, tween, tweenGlass, tweens, project, onFrame: (fn) => frameHooks.push(fn), glass, fadeIn, setView, get view() { return view; },
+    swapScene, crossfade, relayout: () => layout() };
 }
