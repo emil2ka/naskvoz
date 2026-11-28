@@ -2,7 +2,8 @@
 // Сервера нет (сайт на хостинге) — после первого же 404 сразу идём к запасным файлам, без лишних запросов.
 let noServer = false;
 export async function getJSON(name) {
-  for (const url of [noServer ? null : '/api/' + name, 'data/api/' + name + '.json']) {
+  // health спрашиваем у сервера всегда: на сайте сервера нет, но AI-менеджер там есть (функция Vercel /api/health)
+  for (const url of [noServer && name !== 'health' ? null : '/api/' + name, 'data/api/' + name + '.json']) {
     if (!url) continue;
     try {
       const r = await fetch(url, { cache: 'no-store' });

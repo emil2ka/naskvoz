@@ -4,8 +4,12 @@
 
     python3 tools/build_site.py ПАПКА
 
-ПАПКА/naskvoz          — адрес проекта: рабочее место менеджера и презентация /pitch/
+ПАПКА/naskvoz          — адрес проекта: рабочее место менеджера, презентация /pitch/ и AI-менеджер
 ПАПКА/naskvoz-vitrina  — адрес для клиента: только витрина, открывается с корня адреса
+
+AI-менеджер на сайте — функции Vercel api/copilot.py и api/health.py (исходники в tools/site/), внутри тот же
+engine/copilot.py. Ключ Claude задаётся в проекте Vercel переменной ANTHROPIC_API_KEY (в файлы не попадает);
+без ключа помощник на сайте пишет, что не подключён.
 
 Имя папки — имя проекта на Vercel, а значит и адрес: naskvoz.vercel.app, naskvoz-vitrina.vercel.app.
 Выложить: из каждой папки `vercel deploy --prod --yes`.
@@ -29,6 +33,7 @@ import api  # noqa: E402
 
 CLIENT_FILES = ['vitrina.html', 'vitrina.js', 'vitrina.css', 'styles.css', 'stage.js', 'liquid.js', 'api.js',
                 'layout.js', 'icons.js', 'favicon.svg']
+FUNCTIONS = {'api/*.py': {'maxDuration': 60, 'includeFiles': 'api/_lib/**'}}
 CACHE = {'headers': [{'source': '/(assets|vendor)/(.*)', 'headers': [{'key': 'Cache-Control', 'value': 'public, max-age=86400'}]}]}
 HEALTH = {'ok': True, 'static': True, 'copilot': {'model': 'claude-haiku-5-5', 'ready': False,
           'error': 'На сайте помощник не подключён: он работает в программе на компьютере (python3 run.py)'}}
@@ -71,6 +76,25 @@ def fresh(site):
         json.dump(CACHE, f, ensure_ascii=False, indent=2)
 
 
+def add_copilot(site):
+    """Функции Vercel для AI-менеджера и всё, что нужно engine/copilot.py: движок, открытые данные, готовый раскрой."""
+    fn, lib = os.path.join(site, 'api'), os.path.join(site, 'api', '_lib')
+    os.makedirs(os.path.join(lib, 'cache'))
+    for name in ('copilot.py', 'health.py'):
+        shutil.copy2(os.path.join(ROOT, 'tools', 'site', name), os.path.join(fn, name))
+    shutil.copy2(os.path.join(ROOT, 'tools', 'site', 'naskvoz_site.py'), lib)
+    shutil.copytree(os.path.join(ROOT, 'engine'), os.path.join(lib, 'engine'), ignore=shutil.ignore_patterns('__pycache__', '*.md'))
+    shutil.copytree(api.PACK, os.path.join(lib, 'data', 'PACK_for_teams'), ignore=shutil.ignore_patterns('__pycache__'))
+    shutil.copy2(os.path.join(ROOT, 'buyers_top50.csv'), lib)
+    cache = os.path.join(ROOT, 'work', 'cache')
+    for name in os.listdir(cache) if os.path.isdir(cache) else []:
+        if name.startswith('cutting-') and name.endswith('.json'):
+            shutil.copy2(os.path.join(cache, name), os.path.join(lib, 'cache', name))
+    shutil.copy2(os.path.join(ROOT, 'requirements.txt'), site)
+    with open(os.path.join(site, 'vercel.json'), 'w', encoding='utf-8') as f:
+        json.dump(dict(CACHE, functions=FUNCTIONS), f, ensure_ascii=False, indent=2)
+
+
 def main():
     if len(sys.argv) != 2:
         sys.exit(__doc__)
@@ -88,6 +112,7 @@ def main():
         src, dst = os.path.join(WEB, name), os.path.join(site, name)
         shutil.copytree(src, dst) if os.path.isdir(src) else shutil.copy2(src, dst)
     put_data(site, data, ['stock', 'cutting', 'clients', 'managers', 'sale', 'vitrina', 'health'])
+    add_copilot(site)
 
     # адрес для клиента: витрина с корня, без экрана менеджера
     site = os.path.join(out, 'naskvoz-vitrina')
