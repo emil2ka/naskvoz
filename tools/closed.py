@@ -191,7 +191,8 @@ def run_validate(inp, materials_path):
 # ---------------------------------------------------------------- 4. папка для Диска
 
 CODE_DIRS = ('engine', 'web', 'tools', 'docs', os.path.join('data', 'PACK_for_teams'))
-CODE_FILES = ('run.py', 'requirements.txt', 'README.md', 'buyers_top50.csv', os.path.join('blender', 'build_hall.py'))
+CODE_FILES = ('run.py', 'requirements.txt', 'README.md', 'buyers_top50.csv', os.path.join('blender', 'build_hall.py'),
+              os.path.join('blender', 'build_rooms.py'))
 SKIP = shutil.ignore_patterns('__pycache__', '*.pyc', '.DS_Store', '*_KEY.csv')
 
 
