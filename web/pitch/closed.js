@@ -15,12 +15,12 @@
 //   questions   вопросов ассистенту                                (assistant.questions)
 //   to_manager  из них «уточню у менеджера»: позиции нет в базе    (assistant.types.unknown)
 window.CLOSED = {
-  "date": null,
-  "cut_share": null,
-  "cut_bound": null,
-  "cut_errors": null,
-  "parts_from": null,
-  "parts_total": null,
-  "questions": null,
-  "to_manager": null
+  "date": "29.11",
+  "cut_share": 61.82,
+  "cut_bound": 62.67,
+  "cut_errors": 0,
+  "parts_from": 212,
+  "parts_total": 305,
+  "questions": 30,
+  "to_manager": 5
 };
