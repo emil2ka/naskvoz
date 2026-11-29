@@ -213,6 +213,8 @@ let current = null, runId = 0;
 const slotTop = new THREE.Vector3(), tmp = new THREE.Vector3();
 const callout = $('callout'), partTag = $('part-tag');
 let requestVisible = true;
+// стекло на столе, к которому относится подпись partTag: центр, половины сторон, высота (м)
+let tagGlass = null;
 
 function stopFlight() { for (let i = tweens.length - 1; i >= 0; i--) if (tweens[i].flight) tweens.splice(i, 1); }
 const flight = (...a) => { const t = tween(...a); t.flight = true; return t; };
@@ -220,7 +222,7 @@ const flight = (...a) => { const t = tween(...a); t.flight = true; return t; };
 function restore() {
   stopFlight();
   part.visible = cutA.visible = cutB.visible = ghost.visible = route.visible = false;
-  callout.hidden = true; partTag.hidden = true;
+  callout.hidden = true; partTag.hidden = true; tagGlass = null;
   if (!current) return;
   const p = current; current = null;
   p.pivot.add(p.mesh);
@@ -232,6 +234,7 @@ function land(p, req) {
   if (req.whole) {                                               // кусок с витрины продаётся целиком, резать нечего
     part.position.set(tablePos.x, TOP + p.T + 0.006, tablePos.z);
     partTag.textContent = 'кусок целиком'; partTag.hidden = !requestVisible;
+    tagGlass = { x: tablePos.x, z: tablePos.z, hw: p.L / 2, hd: p.W / 2, y: TOP + p.T };
     invalidate();
     return;
   }
@@ -248,6 +251,7 @@ function land(p, req) {
   };
   partTag.textContent = req.w + '×' + req.h;
   partTag.hidden = !requestVisible;
+  tagGlass = { x: x0 + pw / 2, z: z1 - ph / 2, hw: pw / 2, hd: ph / 2, y };
   if (reduced) grow(1); else flight(0.9, grow, null, easeOut);
   invalidate();
 }
@@ -744,10 +748,11 @@ const app = {
     if (appearing) { st.fadeIn($('panel')); st.fadeIn($('shelf')); }
     callout.hidden = !on || !current; partTag.hidden = !on || !part.visible;
   },
-  // новый остаток опускается на стеллаж сверху
-  addRemnant(row) {
+  // новый остаток опускается на стеллаж сверху; обрезок после резки (from = 'table') прилетает со стола
+  addRemnant(row, from) {
     STOCK.push(row);
     const p = addPane(row); if (!p) return;
+    if (from === 'table' && !reduced) { flyToRack(p); shelfMoney(); return; }
     const y0 = p.home.y;
     p.mesh.position.y = y0 + 1.6;
     if (reduced) p.mesh.position.y = y0;
@@ -779,6 +784,86 @@ const app = {
   playMonth: (cut) => playMonth(cut),
 };
 
+// Обрезок после резки: поднимается со стола резки, пролетает над цехом и встаёт в свою ячейку —
+// тот же путь, что у куска со стеллажа на стол (select), только обратно. Подпись летит под ним.
+function flyToRack(p) {
+  const mesh = p.mesh;
+  p.pivot.updateWorldMatrix(true, true);
+  const end = p.home.clone().applyMatrix4(p.pivot.matrixWorld);
+  const endQ = p.pivot.getWorldQuaternion(new THREE.Quaternion());
+  const out = new THREE.Vector3(0, 0, p.f).transformDirection(p.pivot.matrixWorld);
+  const front = end.clone().addScaledVector(out, 0.55); front.y += p.W * 0.5 + 0.75;
+  if (p.f < 0) front.y = Math.max(front.y, 2.3 + p.W / 2);      // дальняя сторона: сверху над стеллажом
+  const start = new THREE.Vector3(tablePos.x, TOP + p.T / 2 + 0.003, tablePos.z);
+  const above = start.clone(); above.y += 0.75;
+  const mid = above.clone().lerp(front, 0.5); mid.y = Math.max(mid.y + 0.9, 3.0);
+  const path = new THREE.CatmullRomCurve3([start, above, mid, front, end], false, 'catmullrom', 0.35);
+  scene.attach(mesh);
+  mesh.position.copy(start); mesh.quaternion.copy(QFLAT);
+  mesh.material = PICKED[p.mat]; p.outline.material = pickedLine; mesh.castShadow = true;
+  const tag = Object.assign(document.createElement('div'), { className: 'part-tag', textContent: 'обрезок ' + p.rec[2] + '×' + p.rec[3] + ' → ' + p.rec[5] + '·' + p.rec[6] });
+  partTag.after(tag);
+  const box = new THREE.Box3();
+  tween(2.4, (k) => {
+    path.getPoint(k, mesh.position);
+    mesh.quaternion.copy(QFLAT).slerp(endQ, easeInOut(clamp((k - 0.2) / 0.62, 0, 1)));
+    renderer.shadowMap.needsUpdate = true;
+    if (!requestVisible) { tag.hidden = true; return; }
+    tag.hidden = false;
+    mesh.updateMatrixWorld(); box.setFromObject(mesh);
+    const pts = [];
+    for (const x of [box.min.x, box.max.x]) for (const y of [box.min.y, box.max.y]) for (const z of [box.min.z, box.max.z]) pts.push(tagCorner.set(x, y, z).clone());
+    tag.hidden = !placeTag(tag, pts);                             // кусок за краем кадра — подпись не липнет к краю
+  }, () => {
+    tag.remove();
+    p.pivot.add(mesh); mesh.position.copy(p.home); mesh.quaternion.identity();
+    mesh.material = p.skin; p.outline.material = LINES[p.mat]; mesh.castShadow = false;
+    renderer.shadowMap.needsUpdate = true; invalidate();
+  }, easeInOut);
+}
+
+// Мелкие обрезки (меньше полки 300×150 — см. picker.js) в дело не идут: соскальзывают со стола резки,
+// падают на пол и гаснут. Подпись «в отход» летит под каждым.
+// отход — оранжевый (на склад — лаймовый): разницу видно сразу
+const wasteMat = new THREE.MeshBasicMaterial({ color: 0xf08c4a, transparent: true, opacity: 0.7, depthWrite: false });
+function toWaste(list, mat) {
+  const T = MATS[mat].thick / 1000 * 2;
+  const toCam = Math.sign(st.camera.position.z - tablePos.z) || 1;        // край стола, ближний к камере
+  list.forEach((k, i) => {
+    const m = wasteMat.clone();
+    const mesh = new THREE.Mesh(UNIT, m);
+    mesh.add(new THREE.LineSegments(UNIT_EDGES, new THREE.LineBasicMaterial({ color: 0xb8410a, transparent: true })));
+    mesh.scale.set(k.L / 1000, k.W / 1000, T);
+    const x = tablePos.x + (i % 2 ? 1 : -1) * (0.55 + 0.25 * Math.floor(i / 2));
+    const start = new THREE.Vector3(x, TOP + T / 2 + 0.003, tablePos.z);
+    const edge = new THREE.Vector3(x, TOP + 0.16, tablePos.z + toCam * (S.table.d / 2 + 0.12));
+    const floor = new THREE.Vector3(x, 0.04, tablePos.z + toCam * (S.table.d / 2 + 0.5));
+    mesh.position.copy(start); mesh.quaternion.copy(QFLAT);
+    scene.add(mesh);
+    const tag = Object.assign(document.createElement('div'), { className: 'part-tag', textContent: 'в отход ' + k.L + '×' + k.W });
+    partTag.after(tag);
+    const box = new THREE.Box3(), tilt = new THREE.Quaternion(), axis = new THREE.Vector3(1, 0, 0);
+    setTimeout(() => tween(1.5, (t) => {
+      if (t < 0.45) mesh.position.lerpVectors(start, edge, easeOut(t / 0.45));
+      else mesh.position.lerpVectors(edge, floor, ((t - 0.45) / 0.55) ** 2);         // падает с ускорением
+      tilt.setFromAxisAngle(axis, toCam * 1.1 * clamp((t - 0.4) / 0.6, 0, 1));
+      mesh.quaternion.copy(tilt).multiply(QFLAT);
+      const fade = 1 - clamp((t - 0.62) / 0.38, 0, 1);
+      m.opacity = 0.7 * fade; mesh.children[0].material.opacity = fade;
+      tag.style.opacity = String(fade);
+      if (!requestVisible) { tag.hidden = true; return; }
+      tag.hidden = false;
+      mesh.updateMatrixWorld(); box.setFromObject(mesh);
+      const pts = [];
+      for (const a of [box.min.x, box.max.x]) for (const b of [box.min.y, box.max.y]) for (const c of [box.min.z, box.max.z]) pts.push(new THREE.Vector3(a, b, c));
+      tag.hidden = !placeTag(tag, pts);
+    }, () => {
+      tag.remove(); scene.remove(mesh); m.dispose(); mesh.children[0].material.dispose(); invalidate();
+    }, (t) => t), i * 250);
+  });
+  invalidate();
+}
+
 // Менеджер взял кусок: он списывается со склада, обрезки ложатся на стеллажи новыми остатками.
 async function onTake({ req, item }) {
   const rec = item.newSheet ? null : item.row;
@@ -792,9 +877,14 @@ async function onTake({ req, item }) {
       catch { row = localRemnant(req.mat, k.L, k.W, rec[4]); }
       keep.push(row);
     }
-    keep.forEach((row, i) => setTimeout(() => app.addRemnant(row), reduced ? 0 : 450 + i * 380));
+    // сначала мелкие обрезки уходят в отход, потом большие летят на стеллажи
+    const waste = item.plan.waste || [];
+    if (waste.length && !reduced) setTimeout(() => toWaste(waste, req.mat), 400);
+    const after = waste.length && !reduced ? 1300 : 500;
+    keep.forEach((row, i) => setTimeout(() => app.addRemnant(row, 'table'), reduced ? 0 : after + i * 900));
     if (sections.forget) sections.forget();
-    toast(rec[0] + ' взят' + (keep.length ? ' · обрезки на склад: ' + keep.map((r) => r[5] + '·' + r[6]).join(', ') : ''), 6000);
+    toast(rec[0] + ' взят' + (keep.length ? ' · обрезки на склад: ' + keep.map((r) => r[5] + '·' + r[6]).join(', ') : '')
+      + (waste.length ? ' · в отход: ' + waste.map((k) => k.L + '×' + k.W).join(', ') : ''), 6000);
   }
   describe(req, { rec, keep });
 }
@@ -812,8 +902,28 @@ st.onFrame(() => {
     el.style.transform = `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px)`;
   };
   pin(callout, slotTop, 0.12, 1.08);
-  pin(partTag, part.position, 0.5, 0.5);
+  // подпись куска — под стеклом на столе (не влезает — над ним), чтобы не закрывать само стекло
+  if (!partTag.hidden && tagGlass) {
+    const g = tagGlass;
+    placeTag(partTag, [[-1, -1], [1, -1], [-1, 1], [1, 1]].map(([dx, dz]) => new THREE.Vector3(g.x + dx * g.hw, g.y, g.z + dz * g.hd)));
+  }
 });
+const tagCorner = new THREE.Vector3();
+// Подпись под стеклом, заданным точками сцены (углами); не влезает снизу — над ним. Не уходит за край и на панель.
+// false — стекло целиком за кадром.
+function placeTag(el, pts) {
+  const w = el.offsetWidth, h = el.offsetHeight;
+  let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
+  for (const v of pts) { const s = st.project(v); x0 = Math.min(x0, s.x); x1 = Math.max(x1, s.x); y0 = Math.min(y0, s.y); y1 = Math.max(y1, s.y); }
+  if (x1 < 0 || x0 > st.size.w || y1 < 0 || y0 > st.size.h) return false;
+  const x = clamp((x0 + x1) / 2 - w / 2, 8, st.size.w - w - 8);
+  let bottom = st.size.h - 8;
+  const pr = $('panel').hidden ? null : $('panel').getBoundingClientRect();
+  if (pr && x + w > pr.left && x < pr.right) bottom = Math.min(bottom, pr.top - 8);
+  const y = clamp(y1 + 10 + h <= bottom ? y1 + 10 : y0 - 10 - h, 8, bottom - h);
+  el.style.transform = `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px)`;
+  return true;
+}
 
 const sections = initSections({ st, app });
 const picker = createPicker({ st, app, mats: MATS, short: SHORT, onTake });

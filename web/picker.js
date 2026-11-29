@@ -8,7 +8,9 @@ import { GLTFLoader } from './vendor/three/addons/loaders/GLTFLoader.js';
 import { money, clamp, easeOut, easeInOut, reduced, loadBackdrop, frameCamera } from './stage.js';
 import { getJSON } from './api.js';
 
-const TRIM = 5, KERF = 3, KEEP = 150;           // мм: отступ от края, ширина реза, меньше этого — в отход
+const TRIM = 5, KERF = 3;                       // мм: отступ от края, ширина реза
+// Обрезок — на склад, если из него выйдет хотя бы самая маленькая вещь витрины (полка 300×150), иначе в отход.
+const KEEP = 150, KEEP_LONG = 300;
 const SHEET = [3210, 2250];                      // новый лист
 const $ = (id) => document.getElementById(id);
 const ic = (name) => `<svg class="ic" aria-hidden="true"><use href="#i-${name}"/></svg>`;
@@ -31,14 +33,16 @@ export function cutPlan(L, W, w, h, temp) {
         pieces: [{ x: 0, y: y1 + KERF, w: L, h: W - y1 - KERF }, { x: x1 + KERF, y: 0, w: L - x1 - KERF, h: y1 }] },
     ];
     for (const p of plans) {
-      const pieces = p.pieces.filter((q) => q.w > 0 && q.h > 0).map((q) => ({ ...q, kind: Math.min(q.w, q.h) >= KEEP ? 'keep' : 'waste' }));
+      const pieces = p.pieces.filter((q) => q.w > 0 && q.h > 0).map((q) => ({ ...q, kind: Math.min(q.w, q.h) >= KEEP && Math.max(q.w, q.h) >= KEEP_LONG ? 'keep' : 'waste' }));
       const keepArea = pieces.filter((q) => q.kind === 'keep').map((q) => q.w * q.h);
       const score = (keepArea.length ? Math.max(...keepArea) : 0) * 1e3 + keepArea.reduce((a, b) => a + b, 0);
       if (!best || score > best.score) best = { score, pw, ph, rot, cuts: p.cuts, pieces: [{ x: TRIM, y: TRIM, w: pw, h: ph, kind: 'part' }, ...pieces] };
     }
   }
   if (!best) return null;
-  best.keep = best.pieces.filter((q) => q.kind === 'keep').map((q) => ({ L: Math.max(q.w, q.h), W: Math.min(q.w, q.h) }));
+  const size = (q) => ({ L: Math.max(q.w, q.h), W: Math.min(q.w, q.h) });
+  best.keep = best.pieces.filter((q) => q.kind === 'keep').map(size);
+  best.waste = best.pieces.filter((q) => q.kind === 'waste').map(size);
   return best;
 }
 
@@ -561,8 +565,8 @@ export function createPicker({ st, app, mats, short, onTake }) {
       <div class="pr-main"><span class="pr-price">${money(price)}</span><span class="pr-cap">${ic('user')}клиенту</span></div>
       <div class="pr-chips">
         ${it.newSheet ? `<span class="chip-s">${ic('package')}новый лист</span>` : `<span class="chip-s good">${ic('recycle')}${money(price)} из остатка</span>`}
-        ${keep.map((k) => `<span class="chip-s">${ic('warehouse')}${k.L}×${k.W}</span>`).join('')}
-        ${!it.newSheet && !keep.length && it.plan.cuts.length ? `<span class="chip-s">${ic('trash')}обрезки в отход</span>` : ''}
+        ${keep.map((k) => `<span class="chip-s">${ic('warehouse')}${k.L}×${k.W} на склад</span>`).join('')}
+        ${(it.newSheet ? [] : it.plan.waste || []).map((k) => `<span class="chip-s">${ic('trash')}${k.L}×${k.W} в отход</span>`).join('')}
       </div>
       <div class="pr-actions">
         <button type="button" class="btn ghost" id="pick-again">${ic('refresh-cw')}Другой</button>
